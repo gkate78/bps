@@ -48,6 +48,7 @@ async def init_db() -> None:
                 ("split_wallet_name", "VARCHAR(60)"),
                 ("split_reference", "VARCHAR(60)"),
                 ("split_cents", "INTEGER NOT NULL DEFAULT 0"),
+                ("rounding_cents", "INTEGER NOT NULL DEFAULT 0"),
             ),
         )
         await _add_missing_columns(

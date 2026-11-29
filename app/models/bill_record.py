@@ -42,6 +42,10 @@ class BillRecord(SQLModel, table=True):
     # Admin's own bill, no service charge: "paid" (paid like a customer) or "shop" (from shop funds,
     # nothing collected, so End of day leaves it out of the money received).
     personal: Optional[str] = Field(default=None, max_length=8)
+    # Part payment: the whole amount on the customer's statement (e.g. a credit card bill), when only
+    # part of it (bill_amt) is paid to the biller now. The payments with the same biller, account and
+    # statement amount add up to what's been paid on it; the rest is still left to pay.
+    statement_amt: Optional[float] = Field(default=None)
 
     created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
     updated_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)

@@ -45,6 +45,7 @@
         });
         if (bill.due_date) params.set("due_date", bill.due_date);
         if (bill.late_charge) params.set("late_charge", bill.late_charge);
+        if (bill.statement_amt) params.set("statement", bill.statement_amt);
         const q = await getJson(`/pos/api/quote/bill?${params}`);
         if (q.needs_rule) {
             if (openRule) openRuleDialog(q.biller);
@@ -54,11 +55,78 @@
     }
 
     function quoteText(q) {
-        const parts = [`Bill ${peso(q.bill_cents)}`];
+        const parts = [q.part ? `Paying now ${peso(q.bill_cents)}` : `Bill ${peso(q.bill_cents)}`];
         if (q.late_charge_cents) parts.push(`late charge ${peso(q.late_charge_cents)}${q.late_charge_cents !== q.rule_late_charge_cents ? " (from the bill)" : ""}`);
         parts.push(q.charge_cents ? `service charge ${peso(q.charge_cents)}` : "no service charge");
-        return `${escapeHtml(parts.join(" + "))} = <strong>${escapeHtml(peso(q.total_cents))}</strong>`;
+        const line = `${escapeHtml(parts.join(" + "))} = <strong>${escapeHtml(peso(q.total_cents))}</strong>`;
+        if (!q.part) return line;
+        const p = q.part;
+        const before = p.paid_before_cents ? `, ${peso(p.paid_before_cents)} paid before` : "";
+        const left = p.left_after_cents > 0 ? `<strong>${escapeHtml(peso(p.left_after_cents))}</strong> left after this` : "<strong>fully paid</strong> with this";
+        return `${line}<div class="small">Part payment of a ${escapeHtml(peso(p.statement_cents))} statement${escapeHtml(before)}: ${left}.</div>`;
     }
+
+    // ---------- Part payment: only part of the statement is paid now ----------
+    const isPart = () => $("bPart").checked && !!$("bPartAmt").value.trim();
+    function showPartField() {
+        $("bPartField").hidden = !$("bPart").checked;
+    }
+    $("bPart").addEventListener("change", () => {
+        showPartField();
+        if ($("bPart").checked) $("bPartAmt").focus();
+        scheduleQuote();
+    });
+    // Fill the form from a bill (editing it): the bill amount box holds the whole statement for a part payment.
+    function fillAmounts(bill) {
+        const part = !!bill.statement_amt;
+        $("bPart").checked = part;
+        $("bAmount").value = part ? bill.statement_amt : bill.amount;
+        $("bPartAmt").value = part ? bill.amount : "";
+        showPartField();
+    }
+    // A statement of this account paid a part at a time, with something left: shown with its payments.
+    let statementSeq = 0;
+    let openStatement = null;
+    async function checkStatement() {
+        const box = $("bStatement");
+        const biller = upper($("bBiller").value);
+        const account = upper($("bAccount").value);
+        const mine = ++statementSeq;
+        if (!biller || !account) {
+            openStatement = null;
+            box.hidden = true;
+            return;
+        }
+        try {
+            const s = await getJson(`/pos/api/bills/statement?${new URLSearchParams({ biller, account })}`);
+            if (mine !== statementSeq) return;
+            openStatement = s;
+            if (!s) return (box.hidden = true);
+            const paid = s.payments.map((p) => `${peso(p.cents)} on ${p.date}`).join(", ");
+            box.innerHTML = `<div>Part payments on a <strong>${escapeHtml(peso(s.statement_cents))}</strong> statement${s.due_date ? ` (due ${escapeHtml(s.due_date)})` : ""}:
+                ${escapeHtml(paid)}. <strong>${escapeHtml(peso(s.left_cents))} left.</strong></div>
+                <button type="button" class="btn btn-secondary btn-small" id="bUseStatement">Pay part of this statement</button>`;
+            box.hidden = false;
+        } catch (err) {
+            /* a reminder only */
+        }
+    }
+    $("bStatement").addEventListener("click", (event) => {
+        if (!event.target.closest("#bUseStatement") || !openStatement) return;
+        const s = openStatement;
+        $("bAmount").value = (s.statement_cents / 100).toFixed(2);
+        if (s.due_date && !$("bDue").value) $("bDue").value = s.due_date;
+        $("bPart").checked = true;
+        $("bPartAmt").value = (s.left_cents / 100).toFixed(2);
+        showPartField();
+        updateQuote();
+        $("bPartAmt").select();
+    });
+    let statementTimer;
+    const scheduleStatement = () => {
+        clearTimeout(statementTimer);
+        statementTimer = setTimeout(checkStatement, 300);
+    };
 
     function editorBill() {
         return {
@@ -67,7 +135,9 @@
             customer_name: upper($("bName").value),
             cp_number: $("bPhone").value.trim(),
             due_date: $("bDue").value,
-            amount: $("bAmount").value.trim(),
+            // Part payment: what's paid now is the bill's amount; the whole statement is kept with it.
+            amount: isPart() ? $("bPartAmt").value.trim() : $("bAmount").value.trim(),
+            statement_amt: isPart() ? $("bAmount").value.trim() : "",
             payment_reference: upper($("bPayRef").value),
             late_charge: $("bLate").value.trim(),
         };
@@ -117,7 +187,7 @@
         clearTimeout(quoteTimer);
         quoteTimer = setTimeout(updateQuote, 250);
     };
-    ["bBiller", "bAmount", "bDue", "bAccount", "bLate"].forEach((id) => {
+    ["bBiller", "bAmount", "bDue", "bAccount", "bLate", "bPartAmt"].forEach((id) => {
         $(id).addEventListener("input", scheduleQuote);
         $(id).addEventListener("change", scheduleQuote);
     });
@@ -170,6 +240,7 @@
             if (data.customer_name) $("bName").value = upper(data.customer_name);
             if (data.phone) $("bPhone").value = String(data.phone).replace(/\D/g, "").slice(0, 11);
             scheduleReminders();
+            scheduleStatement();
             fetchKnownAccounts();
             updateQuote();
             if (!$("bDue").value) $("bDue").focus();
@@ -233,6 +304,10 @@
         reminderTimer = setTimeout(checkReminders, 300);
     };
     $("bAccount").addEventListener("blur", scheduleReminders);
+    ["bAccount", "bBiller"].forEach((id) => {
+        $(id).addEventListener("blur", scheduleStatement);
+        $(id).addEventListener("change", scheduleStatement);
+    });
     $("bPhone").addEventListener("input", scheduleReminders);
     $("bAccount").addEventListener("change", scheduleReminders);
 
@@ -240,7 +315,8 @@
     const billTotal = (bill) => bill.quote?.total_cents || 0;
     const listTotal = () => bills.reduce((sum, bill) => sum + billTotal(bill), 0);
     // Cash is collected to the whole peso per bill, as on the entry form and in End of day.
-    const cashToCollect = () => bills.reduce((sum, bill) => sum + cashDue(billTotal(bill)), 0);
+    // The whole total is rounded to the peso once, not each bill.
+    const cashToCollect = () => cashDue(bills.reduce((sum, bill) => sum + billTotal(bill), 0));
 
     function renderBills() {
         const body = $("billsBody");
@@ -254,7 +330,8 @@
                         q.late_charge_cents ? `late ${peso(q.late_charge_cents)}` : "",
                         q.charge_cents ? `service ${peso(q.charge_cents)}` : "",
                     ].filter(Boolean);
-                    const sub = `${bill.customer_name} · bill ${peso(q.bill_cents)}${charges.length ? ` + ${charges.join(" + ")}` : ""} · due ${bill.due_date}`;
+                    const part = q.part ? ` (part of ${peso(q.part.statement_cents)}, ${q.part.left_after_cents > 0 ? `${peso(q.part.left_after_cents)} left` : "fully paid"})` : "";
+                    const sub = `${bill.customer_name} · ${q.part ? "paying" : "bill"} ${peso(q.bill_cents)}${part}${charges.length ? ` + ${charges.join(" + ")}` : ""} · due ${bill.due_date}`;
                     return `<tr class="${i === editingIndex ? "editing" : ""}">
                         <td><strong>${escapeHtml(bill.biller)}</strong> ${escapeHtml(bill.account)}<div class="muted small">${escapeHtml(sub)}</div>${i === editingIndex ? '<div class="muted small">Editing…</div>' : ""}</td>
                         <td class="num">${escapeHtml(peso(q.total_cents))}</td>
@@ -276,7 +353,12 @@
     // Ready for the next bill: the whole form is cleared, customer included (the same in the Bills tab
     // and in the shop sale, which will take over from the tab).
     function resetEditor() {
-        ["bAccount", "bBiller", "bName", "bPhone", "bDue", "bAmount", "bPayRef", "bLate"].forEach((id) => ($(id).value = ""));
+        ["bAccount", "bBiller", "bName", "bPhone", "bDue", "bAmount", "bPayRef", "bLate", "bPartAmt"].forEach((id) => ($(id).value = ""));
+        $("bPart").checked = false;
+        showPartField();
+        $("bStatement").hidden = true;
+        openStatement = null;
+        statementSeq++;
         $("billReminder").hidden = true;
         reminders = [];
         reminderSeq++; // a lookup still under way doesn't show it again
@@ -295,7 +377,7 @@
         if (!bill.due_date) return say("Enter the due date", "error");
         if (!toCents(bill.amount)) return say("Enter the bill amount", "error");
         // Same account and amount is a duplicate (also against bills entered earlier this month, checked by the server).
-        const twice = bills.findIndex((b, i) => i !== editingIndex && b.account === bill.account && toCents(b.amount) === toCents(bill.amount));
+        const twice = bill.statement_amt ? -1 : bills.findIndex((b, i) => i !== editingIndex && !b.statement_amt && b.account === bill.account && toCents(b.amount) === toCents(bill.amount));
         if (twice >= 0) return say(`Duplicate: account ${bill.account} for ${peso(toCents(bill.amount))} is already in the list`, "error");
         $("billSubmit").disabled = true;
         try {
@@ -365,7 +447,7 @@
             $("bName").value = bill.customer_name;
             $("bPhone").value = bill.cp_number;
             $("bDue").value = bill.due_date;
-            $("bAmount").value = bill.amount;
+            fillAmounts(bill);
             $("bPayRef").value = bill.payment_reference || "";
             $("bLate").value = bill.late_charge || "";
             lookedUp = bill.account;
@@ -406,7 +488,7 @@
         $("bName").value = bill.customer_name;
         $("bPhone").value = bill.cp_number;
         $("bDue").value = bill.due_date;
-        $("bAmount").value = bill.amount;
+        fillAmounts(bill);
         $("bPayRef").value = bill.payment_reference || "";
         $("bLate").value = bill.late_charge || "";
         scheduleReminders();
@@ -447,7 +529,7 @@
     });
 
     // Enter moves to the next field (as on the entry form); on the last one it adds the bill.
-    const EDITOR_ORDER = ["bAccount", "bBiller", "bName", "bPhone", "bDue", "bAmount", "bLate", "bPayRef"];
+    const EDITOR_ORDER = ["bAccount", "bBiller", "bName", "bPhone", "bDue", "bAmount", "bPartAmt", "bLate", "bPayRef"];
     EDITOR_ORDER.forEach((id, i) =>
         $(id).addEventListener("keydown", (event) => {
             if (event.key !== "Enter" || i === EDITOR_ORDER.length - 1) return;
@@ -474,6 +556,13 @@
     document.querySelectorAll('input[name="personal"]').forEach((el) => el.addEventListener("change", () => inShop && updateQuote()));
 
     // ---------- Payment ----------
+    // Split: part sent to the shop's GCash/Maya (whole pesos), the rest in cash. Only for a cash payment.
+    const hasSplit = !!$("bSplitPay");
+    const splitOn = () => hasSplit && $("bSplitPay").checked && payMethod() === "CASH" && personal() !== "shop";
+    const splitWallet = () => document.querySelector('input[name="b_split_wallet"]:checked');
+    const splitCents = () => (splitOn() ? toCents($("bSplitAmount").value) || 0 : 0);
+    const cashLeft = () => Math.max(cashToCollect() - splitCents(), 0);
+
     function updatePayment() {
         const fromShop = personal() === "shop";
         const method = payMethod();
@@ -487,8 +576,12 @@
             $("billsRefHint").innerHTML =
                 `Check that <strong>${escapeHtml(peso(listTotal()))}</strong> arrived in ${escapeHtml(METHOD_NAMES[method])}, then enter its reference no.`;
         }
-        const due = cashToCollect();
-        $("billsDue").textContent = peso(due);
+        $("billsDue").textContent = peso(cashToCollect());
+        if (hasSplit) {
+            $("bSplitBlock").hidden = !splitOn();
+            $("bSplitCash").textContent = peso(cashLeft());
+        }
+        const due = cashLeft();
         const cash = toCents($("bCash").value);
         const el = $("billsChange");
         if (cash === null || !due) {
@@ -500,6 +593,21 @@
         }
     }
     $("bCash").addEventListener("input", updatePayment);
+    if (hasSplit) {
+        $("bSplitPay").addEventListener("change", () => {
+            updatePayment();
+            if (splitOn()) $("bSplitAmount").focus();
+        });
+        $("bSplitAmount").addEventListener("input", updatePayment);
+        warnIfReferenceUsed(
+            $("bSplitRef"),
+            (message) => {
+                $("bSplitRefWarn").textContent = message;
+                $("bSplitRefWarn").hidden = false;
+            },
+            () => ($("bSplitRefWarn").hidden = true),
+        );
+    }
     document.querySelectorAll('input[name="b_pay"]').forEach((el) =>
         el.addEventListener("change", () => {
             updatePayment();
@@ -516,6 +624,11 @@
         setEditing(null);
         resetEditor();
         ["bCash", "bRef"].forEach((id) => ($(id).value = ""));
+        if (hasSplit) {
+            $("bSplitPay").checked = false;
+            ["bSplitAmount", "bSplitRef"].forEach((id) => ($(id).value = ""));
+            $("bSplitRefWarn").hidden = true;
+        }
         setRadio("b_pay", "CASH");
         setRadio("b_personal", "");
         renderBills();
@@ -529,10 +642,19 @@
         if (!bills.length) return say("Add at least one bill", "error");
         const fromShop = personal() === "shop";
         const method = payMethod();
-        if (!fromShop && method === "CASH") {
+        const split = splitOn();
+        if (split) {
+            const name = splitWallet()?.dataset.name || "GCash/Maya";
+            const sent = toCents($("bSplitAmount").value);
+            if (!sent) return say(`Enter the amount sent by ${name}`, "error");
+            if (sent % 100) return say(`Amount sent by ${name} must be in whole pesos (the rest is collected in cash)`, "error");
+            if (sent > cashToCollect()) return say(`Amount sent by ${name} is more than the total (${peso(cashToCollect())})`, "error");
+            if (!$("bSplitRef").value.trim()) return say(`Enter the ${name} reference no.`, "error");
+        }
+        if (!fromShop && method === "CASH" && cashLeft() > 0) {
             const cash = toCents($("bCash").value);
             if (cash === null) return say("Enter the cash received", "error");
-            if (cash < cashToCollect()) return say(`Cash received is less than the total (${peso(cashToCollect())})`, "error");
+            if (cash < cashLeft()) return say(`Cash received is less than the ${split ? "rest" : "total"} (${peso(cashLeft())})`, "error");
         }
         if (!fromShop && (method === "GCASH" || method === "MAYA") && !$("bRef").value.trim()) {
             return say(`Enter the ${METHOD_NAMES[method]} reference no.`, "error");
@@ -546,6 +668,9 @@
                 payment_method: method,
                 reference: method === "CASH" ? null : $("bRef").value,
                 cash: method === "CASH" && !fromShop ? $("bCash").value : null,
+                split_wallet_id: split ? Number(splitWallet()?.value) || null : null,
+                split_amount: split ? $("bSplitAmount").value : null,
+                split_reference: split ? $("bSplitRef").value : null,
                 personal: personal() || null,
             });
             const url = `/pos/receipt/sale/${result.sale_id}?autoprint=1`;
@@ -553,7 +678,8 @@
             const paid = fromShop
                 ? "Personal, from shop funds."
                 : method === "CASH"
-                  ? `Change: <strong>${escapeHtml(peso(result.change_cents))}</strong>`
+                  ? (result.split_cents ? `${escapeHtml(peso(result.split_cents))} via ${escapeHtml(result.split_wallet_name)}, the rest in cash. ` : "") +
+                    `Change: <strong>${escapeHtml(peso(result.change_cents))}</strong>`
                   : `Paid via ${escapeHtml(METHOD_NAMES[method])}.`;
             say(
                 `Saved ${result.count} bill${result.count === 1 ? "" : "s"} (${escapeHtml(result.references.join(", "))}). ${paid}` +
@@ -683,7 +809,7 @@
     });
 
     // ---------- Parking (used by register.js) ----------
-    const FIELDS = ["bCash", "bRef"];
+    const FIELDS = ["bCash", "bRef", "bSplitAmount", "bSplitRef"];
     window.registerBills = {
         inProgress: () => bills.length > 0,
         parking() {
@@ -698,6 +824,7 @@
                     fields: Object.fromEntries(FIELDS.map((id) => [id, $(id).value])),
                     pay: payMethod(),
                     personal: personal(),
+                    split: hasSplit && $("bSplitPay").checked ? splitWallet()?.value || "" : null,
                 },
             };
         },
@@ -707,6 +834,10 @@
             Object.entries(data.fields || {}).forEach(([id, value]) => $(id) && ($(id).value = value ?? ""));
             setRadio("b_pay", data.pay || "CASH");
             if (data.personal) setRadio("b_personal", data.personal);
+            if (hasSplit && data.split !== null && data.split !== undefined) {
+                $("bSplitPay").checked = true;
+                if (data.split) setRadio("b_split_wallet", data.split);
+            }
             renderBills();
             if ($("bRef").value) $("bRef").dispatchEvent(new Event("change")); // a resumed reference is checked too
             // Charges may have changed since it was parked (a new day, an updated rule).

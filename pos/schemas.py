@@ -97,6 +97,8 @@ class BillIn(BaseModel):
     bill_amt: Optional[str] = None
     payment_reference: Optional[str] = None  # from the biller, if it's paid to the biller right away
     late_charge: Optional[str] = None  # typed from the printed bill when overdue; empty = the biller rule's
+    # Paying only part of the bill: the whole statement amount (bill_amt is what's paid now).
+    statement_amt: Optional[str] = None
 
 
 class BillsCheckoutIn(BaseModel):
@@ -107,6 +109,10 @@ class BillsCheckoutIn(BaseModel):
     # The customer's GCash/Maya/bank transfer reference no. (one transfer for all the bills).
     reference: Optional[str] = None
     cash: Optional[str] = None
+    # Cash payment with part sent to the shop's GCash/Maya (whole pesos); the rest in cash.
+    split_wallet_id: Optional[int] = None
+    split_amount: Optional[str] = None
+    split_reference: Optional[str] = None
     # Admin (or business owner) only: own bills, no service charge; "shop" = paid from shop funds.
     personal: Optional[Literal["paid", "shop"]] = None
 

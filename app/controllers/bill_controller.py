@@ -17,6 +17,7 @@ from sqlmodel import select
 from app.models.biller_rule import BillerRule
 from app.models.bill_record_import_raw import BillRecordImportRaw
 from app.models.bill_record import BillRecord
+from app.models.bill_payment import BillPayment
 from app.models.customer import Customer
 
 ROUTING_URGENT_WINDOW_DAYS = max(0, int(os.getenv("ROUTING_URGENT_WINDOW_DAYS", "3")))
@@ -194,6 +195,24 @@ def _normalized_payment_method(value: Optional[str]) -> str:
     return aliases.get(key, key)
 
 
+BUILT_IN_CHANNELS = ("CASH", "GCASH", "MAYA", "BAYAD", "BPI_CC", "BPI")
+OTHER_CHANNELS_KEY = "*"  # in the system charge maps: the other channels' fees, for every biller
+
+
+async def list_payment_channels(db: AsyncSession, active_only: bool = True) -> list:
+    from app.models import PaymentChannel
+
+    query = select(PaymentChannel).order_by(PaymentChannel.code)
+    if active_only:
+        query = query.where(PaymentChannel.is_active == True)  # noqa: E712
+    return list((await db.execute(query)).scalars().all())
+
+
+async def payment_channel_codes(db: AsyncSession) -> set[str]:
+    """The channels a bill can be paid to the biller through: the built-in ones and the active ones from Settings."""
+    return set(BUILT_IN_CHANNELS) | {c.code for c in await list_payment_channels(db)}
+
+
 async def _get_biller_system_charge_maps(db: AsyncSession) -> dict[str, dict[str, float]]:
     result = await db.execute(select(BillerRule).where(BillerRule.is_active == True))  # noqa: E712
     rules = result.scalars().all()
@@ -206,11 +225,29 @@ async def _get_biller_system_charge_maps(db: AsyncSession) -> dict[str, dict[str
             "CASH": round(float(item.system_charge_cash or 0), 2),
             "GCASH": round(float(item.system_charge_gcash or 0), 2),
             "MAYA": round(float(item.system_charge_maya or 0), 2),
-            "BAYAD": round(float(item.system_charge_bayad or 0), 2),
+            "BAYAD": round(float(item.system_charge_bayad or 0), 2),  # the rebate
+            "BAYAD_FEE": round(float(item.bayad_fee or 0), 2),
             "BPI_CC": round(float(item.system_charge_bpi_cc or 0), 2),
             "BPI": round(float(item.system_charge_bpi or 0), 2),
         }
+    # Channels from Settings (e.g. a credit card) cost the same fixed fee per payment whatever the biller.
+    maps[OTHER_CHANNELS_KEY] = {c.code: round(float(c.fee or 0), 2) for c in await list_payment_channels(db, active_only=False)}
     return maps
+
+
+def biller_payout(biller: Optional[str], channel: Optional[str], amount, system_maps: dict[str, dict[str, float]]) -> float:
+    """What leaves the drawer or wallet when the shop pays the biller: the amount plus the channel's system charge.
+    Bayad takes the amount plus its fee for the biller and gives a rebate back, so the rebate is taken off.
+    Service and late charges stay with the shop."""
+    rule = system_maps.get(_normalized_biller_key(biller), {})
+    method = _normalized_payment_method(channel)
+    if method == "BAYAD":
+        extra = float(rule.get("BAYAD_FEE", 0)) - float(rule.get("BAYAD", 0))
+    elif method in system_maps.get(OTHER_CHANNELS_KEY, {}):
+        extra = float(system_maps[OTHER_CHANNELS_KEY][method])  # a fixed fee per payment (e.g. a credit card)
+    else:
+        extra = float(rule.get(method, 0))
+    return round(float(amount or 0) + extra, 2)
 
 
 def _record_total_charges(record: BillRecord, system_maps: dict[str, dict[str, float]]) -> float:
@@ -218,7 +255,10 @@ def _record_total_charges(record: BillRecord, system_maps: dict[str, dict[str, f
     biller_key = _normalized_biller_key(record.biller)
     method_key = _normalized_payment_method(record.payment_method)
     system_charge = round(float(system_maps.get(biller_key, {}).get(method_key, 0)), 2)
-    adjusted = base + system_charge if method_key == "BAYAD" else base - system_charge
+    if method_key == "BAYAD":  # the rebate comes back, the fee is paid
+        adjusted = base + system_charge - float(system_maps.get(biller_key, {}).get("BAYAD_FEE", 0))
+    else:
+        adjusted = base - system_charge
     return round(adjusted, 2)
 
 
@@ -389,7 +429,9 @@ def _apply_computations(payload: dict, charge_map: dict[str, float], late_map: d
     cash = round(float(payload.get("cash", 0) or 0), 2)
     biller = str(payload.get("biller", "") or "").strip()
 
-    # The admin's own bill has no service charge; the late charge still goes to the biller.
+    # The owner's own bill (personal): no service charge and no late charge.
+    if payload.get("personal"):
+        late_charge = 0.0
     charge = 0.0 if payload.get("personal") else _compute_charge(biller, bill_amt, charge_map)
     total = round(bill_amt + late_charge + charge, 2)
     if payload.get("personal") == "shop":
@@ -582,9 +624,12 @@ async def build_record(db: AsyncSession, payload: dict) -> BillRecord:
     payload = _apply_computations(payload, charge_map, late_map)
 
     # New bills: the same account and amount only once a month (DEC-053). Edits and CSV imports
-    # keep the same-day check.
+    # keep the same-day check. Part payments of one statement can repeat an amount (checked against
+    # what's left on the statement instead).
     amount = _normalized_amount(payload)
-    existing = await find_monthly_duplicate(db, account=payload["account"], bill_amt=amount, txn_date=txn_date)
+    existing = None
+    if not payload.get("statement_amt"):
+        existing = await find_monthly_duplicate(db, account=payload["account"], bill_amt=amount, txn_date=txn_date)
     if existing is not None:
         raise HTTPException(status_code=409, detail=monthly_duplicate_message(payload["account"], amount, existing))
 
@@ -616,6 +661,7 @@ async def build_record(db: AsyncSession, payload: dict) -> BillRecord:
         processed_by_user_id=payload.get("processed_by_user_id"),
         created_by_user_id=payload.get("created_by_user_id"),
         personal=payload.get("personal"),
+        statement_amt=payload.get("statement_amt") or None,
     )
     _stamp_settled(record, had_payment_reference=False)
     return record
@@ -643,8 +689,29 @@ def _amount_inputs_changed(record: BillRecord, updates: dict) -> bool:
     return False
 
 
+_KEEP = object()
+
+
+def _edited_amounts(updates: dict) -> dict:
+    """An edited bill's amounts: bill + late charge + service charge as given (none for the owner's own bill)."""
+    personal = updates.get("personal")
+    bill_amt = round(float(updates.get("bill_amt") or 0), 2)
+    late_charge = 0.0 if personal else round(float(updates.get("late_charge") or 0), 2)
+    charge = 0.0 if personal else round(float(updates.get("charge") or 0), 2)
+    total = round(bill_amt + late_charge + charge, 2)
+    cash = round(float(updates.get("cash") or 0), 2)
+    if personal == "shop":
+        cash, change_amt = 0.0, 0.0  # paid from shop funds: nothing received
+    else:
+        change_amt = round(cash - cash_to_collect(total, updates.get("payment_method")), 2)
+    updates.update(bill_amt=bill_amt, late_charge=late_charge, amt2=late_charge, charge=charge, total=total,
+                   cash=cash, change_amt=change_amt)
+    return updates
+
+
 async def update_record(db: AsyncSession, record_id: int, updates: dict) -> BillRecord:
     record = await get_record(db, record_id)
+    personal_update = updates.get("personal", _KEEP)
 
     merged = {
         "txn_date": updates.get("txn_date", record.txn_date),
@@ -700,16 +767,16 @@ async def update_record(db: AsyncSession, record_id: int, updates: dict) -> Bill
             "payment_method": updates.get("payment_method", record.payment_method),
             "payment_channel": updates.get("payment_channel", record.payment_channel),
             "processed_by_user_id": updates.get("processed_by_user_id", record.processed_by_user_id),
+            "statement_amt": updates.get("statement_amt", record.statement_amt) or None,
         }
     )
-    # Set only at entry; kept so recomputed amounts stay without a service charge.
-    updates["personal"] = record.personal
-    if _amount_inputs_changed(record, updates):
-        # A late charge changed by hand (to the one printed on the bill) is kept; otherwise the rule's applies.
-        if abs(float(updates.get("late_charge") or 0) - float(record.late_charge or 0)) >= 0.005:
-            updates["late_charge_typed"] = updates["late_charge"]
-        updates = _apply_computations(updates, charge_map, late_map)
-        # Amounts now follow the biller rules, so any import review note no longer applies.
+    # The owner's own bill can be marked (or unmarked) when editing; it has no charges.
+    updates["personal"] = (personal_update if personal_update is not _KEEP else record.personal) or None
+    personal_changed = (updates["personal"] or None) != (record.personal or None)
+    if _amount_inputs_changed(record, updates) or personal_changed:
+        # Edits don't recompute charges from the biller rules: the service and late charges were set when
+        # the bill was entered (or are typed in the edit), and the total follows them.
+        updates = _edited_amounts(updates)
         updates["amount_review"] = None
     else:
         # Keep stored amounts (e.g. amounts kept from an import file) when only other fields change.
@@ -743,8 +810,227 @@ async def delete_record(db: AsyncSession, record_id: int) -> None:
     ).first()
     if has_links:
         await db.execute(text("DELETE FROM pos_sale_bills WHERE bill_record_id = :id"), {"id": record_id})
+    # Its payments to the biller (paid a part at a time) go with it.
+    for payment in await bill_payments(db, record_id):
+        await db.delete(payment)
     await db.delete(record)
     await db.commit()
+
+
+# ---------- Part payments (a statement paid a part at a time, e.g. a credit card bill) ----------
+PART_PAYMENT_DAYS = 120  # a statement's part payments are looked for this far back
+
+
+def _statement_filter(biller: str, account: str, statement_amt: float):
+    since = date.today() - timedelta(days=PART_PAYMENT_DAYS)
+    return and_(
+        BillRecord.biller == str(biller or "").strip().upper(),
+        BillRecord.account == str(account or "").strip().upper(),
+        func.round(BillRecord.statement_amt, 2) == round(float(statement_amt), 2),
+        BillRecord.txn_date >= since,
+    )
+
+
+async def statement_paid(db: AsyncSession, biller: str, account: str, statement_amt: float, exclude_id: Optional[int] = None) -> float:
+    """What's already been paid on this statement (same biller, account and statement amount)."""
+    query = select(func.coalesce(func.sum(BillRecord.bill_amt), 0)).where(_statement_filter(biller, account, statement_amt))
+    if exclude_id:
+        query = query.where(BillRecord.id != exclude_id)
+    return round(float((await db.execute(query)).scalar() or 0), 2)
+
+
+async def check_part_payment(db: AsyncSession, biller: str, account: str, statement_amt: float, bill_amt: float,
+                             already_in_list: float = 0, exclude_id: Optional[int] = None) -> Optional[str]:
+    """An error when a part payment doesn't fit its statement: more than what's left on it."""
+    statement = round(float(statement_amt or 0), 2)
+    amount = round(float(bill_amt or 0), 2)
+    if statement <= 0:
+        return None
+    paid = await statement_paid(db, biller, account, statement, exclude_id) + already_in_list
+    left = round(statement - paid, 2)
+    if left <= 0:
+        return f"The statement of ₱{statement:,.2f} is already fully paid (₱{paid:,.2f})"
+    if amount > left + 0.005:
+        return (f"Only ₱{left:,.2f} is left on the statement of ₱{statement:,.2f} (₱{paid:,.2f} already paid); "
+                f"pay at most that")
+    return None
+
+
+async def statement_left(db: AsyncSession, records: list) -> dict[int, float]:
+    """For receipts: what's left on each part payment's statement right after that payment (by record id)."""
+    left: dict[int, float] = {}
+    for record in records:
+        if not getattr(record, "statement_amt", None):
+            continue
+        paid = (
+            await db.execute(
+                select(func.coalesce(func.sum(BillRecord.bill_amt), 0)).where(
+                    _statement_filter(record.biller, record.account, record.statement_amt),
+                    or_(BillRecord.txn_datetime < record.txn_datetime,
+                        and_(BillRecord.txn_datetime == record.txn_datetime, BillRecord.id <= record.id)),
+                )
+            )
+        ).scalar() or 0
+        left[record.id] = max(round(float(record.statement_amt) - float(paid), 2), 0)
+    return left
+
+
+async def open_statement(db: AsyncSession, biller: str, account: str) -> Optional[dict]:
+    """The latest statement of this biller and account that still has something left to pay, with its payments."""
+    biller_key, account_key = str(biller or "").strip().upper(), str(account or "").strip().upper()
+    if not biller_key or not account_key:
+        return None
+    since = date.today() - timedelta(days=PART_PAYMENT_DAYS)
+    rows = (
+        await db.execute(
+            select(BillRecord)
+            .where(BillRecord.biller == biller_key, BillRecord.account == account_key,
+                   BillRecord.statement_amt.is_not(None), BillRecord.txn_date >= since)
+            .order_by(BillRecord.txn_datetime.desc(), BillRecord.id.desc())
+        )
+    ).scalars().all()
+    seen: set[float] = set()
+    for row in rows:
+        statement = round(float(row.statement_amt), 2)
+        if statement in seen:
+            continue
+        seen.add(statement)
+        payments = [r for r in rows if round(float(r.statement_amt), 2) == statement]
+        paid = round(sum(float(r.bill_amt or 0) for r in payments), 2)
+        if statement - paid > 0.005:
+            return {
+                "statement_cents": int(round(statement * 100)),
+                "paid_cents": int(round(paid * 100)),
+                "left_cents": int(round((statement - paid) * 100)),
+                "due_date": row.due_date.isoformat() if row.due_date else None,
+                "payments": [{"date": r.txn_date.strftime("%m/%d/%Y"), "cents": int(round(float(r.bill_amt) * 100)),
+                              "reference": r.reference} for r in reversed(payments)],
+            }
+    return None
+
+
+# ---------- Payments to the biller a part at a time (the bill stays Pending until fully paid) ----------
+def biller_due(record: BillRecord) -> float:
+    """What the biller is paid for this bill: the bill amount only (the service and late charges are not part of it)."""
+    return round(float(record.bill_amt or 0), 2)
+
+
+async def bill_payments(db: AsyncSession, record_id: int) -> list[BillPayment]:
+    rows = await db.execute(select(BillPayment).where(BillPayment.record_id == record_id).order_by(BillPayment.paid_at, BillPayment.id))
+    return list(rows.scalars().all())
+
+
+async def paid_to_biller(db: AsyncSession, record_ids: list[int]) -> dict[int, float]:
+    """Sum of the payments to the biller per bill, for bills that have any."""
+    if not record_ids:
+        return {}
+    rows = await db.execute(
+        select(BillPayment.record_id, func.sum(BillPayment.amount)).where(BillPayment.record_id.in_(record_ids))
+        .group_by(BillPayment.record_id)
+    )
+    return {rid: round(float(total or 0), 2) for rid, total in rows.all()}
+
+
+def payments_summary(record: BillRecord, payments: list[BillPayment]) -> dict:
+    due = biller_due(record)
+    paid = round(sum(float(p.amount or 0) for p in payments), 2)
+    return {
+        "due": due,
+        "paid": paid,
+        "balance": round(max(due - paid, 0), 2),
+        "items": [{"id": p.id, "paid_on": p.paid_on.isoformat(), "amount": p.amount, "reference": p.reference or "",
+                   "channel": p.channel or ""} for p in payments],
+    }
+
+
+async def add_bill_payment(
+    db: AsyncSession, record: BillRecord, *, amount: float, paid_on: Optional[date], reference: Optional[str],
+    channel: Optional[str], user_id: Optional[int],
+) -> dict:
+    """A payment to the biller: lowers the balance; the bill is Pending until the balance is zero, then processed
+    with this payment's reference and channel. Not committed here."""
+    amount = round(float(amount or 0), 2)
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Enter the amount paid to the biller")
+    payments = await bill_payments(db, record.id)
+    summary = payments_summary(record, payments)
+    if not payments and _has_text(record.payment_reference):
+        # Paid a part at a time from now on: Pending until it's all paid. (The old reference is in the audit log.)
+        summary["paid"] = 0.0
+        record.payment_reference = None
+        record.settled_at = None
+    if summary["balance"] <= 0:
+        raise HTTPException(status_code=400, detail="This bill is already fully paid to the biller")
+    if amount > summary["balance"] + 0.005:
+        raise HTTPException(status_code=400, detail=f"The balance is only ₱{summary['balance']:,.2f}")
+    reference = str(reference or "").strip().upper()[:120] or None
+    channel = str(channel or "").strip().upper()[:32] or None
+    payment = BillPayment(record_id=record.id, paid_on=paid_on or date.today(), amount=amount, reference=reference,
+                          channel=channel, created_by_user_id=user_id)
+    db.add(payment)
+    balance = round(summary["balance"] - amount, 2)
+    if balance <= 0:
+        # Fully paid: processed now. End of day counts the payments themselves, not this.
+        record.payment_reference = reference or f"PAID IN {len(payments) + 1} PARTS"
+        if channel:
+            record.payment_channel = channel
+        record.settled_at = datetime.now()
+    record.updated_at = datetime.now()
+    db.add(record)
+    await db.flush()
+    return payments_summary(record, [*payments, payment])
+
+
+def _settle_if_paid(record: BillRecord, payments: list[BillPayment]) -> bool:
+    """A bill whose payments cover what the biller is owed is Processed with the last payment's reference and channel,
+    e.g. after the balance rule changed. True when it changed. Not committed here."""
+    if not payments or _has_text(record.payment_reference) or payments_summary(record, payments)["balance"] > 0:
+        return False
+    last = payments[-1]
+    record.payment_reference = last.reference or f"PAID IN {len(payments)} PARTS"
+    if last.channel:
+        record.payment_channel = last.channel
+    record.settled_at = last.paid_at or datetime.now()
+    record.updated_at = datetime.now()
+    return True
+
+
+async def settle_fully_paid(db: AsyncSession, record_ids: Optional[list[int]] = None) -> int:
+    """Mark Processed the Pending bills that are already fully paid to the biller. Not committed here."""
+    query = select(BillPayment).order_by(BillPayment.paid_at, BillPayment.id)
+    if record_ids is not None:
+        query = query.where(BillPayment.record_id.in_(record_ids))
+    by_record: dict[int, list[BillPayment]] = {}
+    for payment in (await db.execute(query)).scalars().all():
+        by_record.setdefault(payment.record_id, []).append(payment)
+    if not by_record:
+        return 0
+    records = (await db.execute(select(BillRecord).where(BillRecord.id.in_(list(by_record))))).scalars().all()
+    changed = 0
+    for record in records:
+        if _settle_if_paid(record, by_record[record.id]):
+            db.add(record)
+            changed += 1
+    if changed:
+        await db.flush()
+    return changed
+
+
+async def delete_bill_payment(db: AsyncSession, record: BillRecord, payment_id: int) -> dict:
+    """Remove a payment entered by mistake; a bill that was fully paid by it is Pending again. Not committed here."""
+    payments = await bill_payments(db, record.id)
+    payment = next((p for p in payments if p.id == payment_id), None)
+    if not payment:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    await db.delete(payment)
+    rest = [p for p in payments if p.id != payment_id]
+    if payments_summary(record, rest)["balance"] > 0 and _has_text(record.payment_reference):
+        record.payment_reference = None
+        record.settled_at = None
+        record.updated_at = datetime.now()
+        db.add(record)
+    await db.flush()
+    return payments_summary(record, rest)
 
 
 async def double_payment_reminders(db: AsyncSession, *, account: str = "", phone: str = "") -> list[dict]:
@@ -1659,6 +1945,7 @@ async def datatable_query(
 
     data_stmt = data_stmt.order_by(*sort, BillRecord.id.desc()).offset(start).limit(length)
     rows = (await db.execute(data_stmt)).scalars().all()
+    paid_parts = await paid_to_biller(db, [r.id for r in rows])
 
     data = [
         {
@@ -1685,6 +1972,9 @@ async def datatable_query(
             "payment_method": r.payment_method or "",
             "payment_channel": r.payment_channel or "",
             "processed_by_user_id": r.processed_by_user_id,
+            # Paid to the biller a part at a time: how much so far (None when not paid in parts).
+            "paid_to_biller": paid_parts.get(r.id),
+            "biller_due": biller_due(r),
             "processed_at": (
                 r.updated_at.isoformat(timespec="seconds")
                 if (r.payment_reference is not None and str(r.payment_reference).strip() != "" and r.updated_at)

@@ -82,10 +82,11 @@ def test_record_edit_keeps_a_late_charge_changed_by_hand(shop):
     r = shop.client.put(f"/api/records/{record.id}", json={"late_charge": 39.85})
     assert r.status_code == 200, r.text
     assert saved(shop)[0].late_charge == 39.85 and saved(shop)[0].total == 466.10
-    # Changing only the amount recomputes with the rule's 10% unless the late charge was changed too.
-    r = shop.client.put(f"/api/records/{record.id}", json={"bill_amt": 400, "late_charge": 39.85})
+    # Edits don't compute the charges again: a new amount keeps the late and service charges set before.
+    r = shop.client.put(f"/api/records/{record.id}", json={"bill_amt": 400})
     assert r.status_code == 200, r.text
-    assert saved(shop)[0].late_charge == 40.00
+    edited = saved(shop)[0]
+    assert (edited.late_charge, edited.charge, edited.total) == (39.85, 15, 454.85)
 
 
 def test_rule_percent_set_in_settings(shop):

@@ -26,6 +26,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from app.controllers.bill_controller import _get_biller_system_charge_maps, biller_payout
 from app.models import BillRecord
 from pos.auth_adapter import User, display_name
 from pos.controllers.sale_controller import PosError, clean_text, day_range, day_summary
@@ -223,6 +224,7 @@ class _Changes:
     wallet_lines: dict  # wallet_id -> [(label, cents)]
     movements: list
     settled_by_channel: dict
+    system_maps: dict
     bills_in: list
     shop: object
 
@@ -254,14 +256,35 @@ async def _changes(db: AsyncSession, day: date, lo: datetime, hi: datetime, wall
     for bill in received_bills:
         bills_by_method[_method(bill.payment_method)] += bill_cents(bill.total)
 
-    settled = (
-        await db.execute(select(BillRecord).where(BillRecord.settled_at >= lo, BillRecord.settled_at < hi))
-    ).scalars().all()
+    # Bills paid to the biller a part at a time are counted by each payment, on the day it was paid.
+    from app.models import BillPayment
+
+    parts = (await db.execute(select(BillPayment).where(BillPayment.paid_at >= lo, BillPayment.paid_at < hi))).scalars().all()
+    in_parts = set((await db.execute(select(BillPayment.record_id).distinct())).scalars().all())
+    settled = [
+        b for b in (
+            await db.execute(select(BillRecord).where(BillRecord.settled_at >= lo, BillRecord.settled_at < hi))
+        ).scalars().all()
+        if b.id not in in_parts
+    ]
+    # The biller is paid the bill amount plus the channel's system charge (from the biller rule); the service and
+    # late charges stay with the shop, in the drawer or wallet.
+
+    system_maps = await _get_biller_system_charge_maps(db)
+    records = {}
+    if parts:
+        ids = {part.record_id for part in parts}
+        records = {r.id: r for r in (await db.execute(select(BillRecord).where(BillRecord.id.in_(ids)))).scalars().all()}
     settled_by_channel = defaultdict(lambda: [0, 0])
+    for part in parts:
+        biller = records[part.record_id].biller if part.record_id in records else ""
+        settled_by_channel[_method(part.channel) or "NOT SET"][0] += 1
+        settled_by_channel[_method(part.channel) or "NOT SET"][1] += bill_cents(biller_payout(biller, part.channel, part.amount, system_maps))
     for bill in settled:
-        # The biller gets the bill amount and late charge; the service charge stays with the shop.
         settled_by_channel[_method(bill.payment_channel) or "NOT SET"][0] += 1
-        settled_by_channel[_method(bill.payment_channel) or "NOT SET"][1] += bill_cents(bill.total) - bill_cents(bill.charge)
+        settled_by_channel[_method(bill.payment_channel) or "NOT SET"][1] += bill_cents(
+            biller_payout(bill.biller, bill.payment_channel, bill.bill_amt, system_maps)
+        )
 
     shop = await day_summary(db, day, day, window=(lo, hi))
     movements = [
@@ -279,6 +302,7 @@ async def _changes(db: AsyncSession, day: date, lo: datetime, hi: datetime, wall
     cash_lines = [
         ("Bills paid in cash", bills_cash),
         ("Shop sales and job order payments in cash", shop.shop_cash_cents),
+        *([("Rounding each sale's total to the peso", shop.rounding_cents)] if shop.rounding_cents else []),
         ("GCash/Maya cash-in collected minus cash-out paid out", shop.ewallet_drawer_cents),
         ("Bills paid to billers in cash", -settled_by_channel.get("CASH", [0, 0])[1]),
     ]
@@ -307,7 +331,7 @@ async def _changes(db: AsyncSession, day: date, lo: datetime, hi: datetime, wall
         if moved:
             lines.append(("Moved from/to the cash drawer", moved))
         wallet_lines[wallet.id] = lines
-    return _Changes(cash_lines, wallet_lines, movements, settled_by_channel, bills_in, shop)
+    return _Changes(cash_lines, wallet_lines, movements, settled_by_channel, system_maps, bills_in, shop)
 
 
 async def eod_report(db: AsyncSession, day: date) -> EodReport:
@@ -333,7 +357,7 @@ async def eod_report(db: AsyncSession, day: date) -> EodReport:
     bills_in = changes.bills_in
     personal_bills = [b for b in bills_in if b.personal == "shop"]
     unsettled = [b for b in bills_in if not b.settled_at and not (b.payment_reference or "").strip()]
-    report.unsettled_bills = (len(unsettled), sum(bill_cents(b.total) - bill_cents(b.charge) for b in unsettled))
+    report.unsettled_bills = (len(unsettled), sum(bill_cents(biller_payout(b.biller, b.payment_channel, b.bill_amt, changes.system_maps)) for b in unsettled))
     parked = (await db.execute(select(PosParkedTxn).where(PosParkedTxn.parked_at < hi))).scalars().all()
     report.parked = (len(parked), sum(p.total_cents for p in parked))
     report.personal_shop = (

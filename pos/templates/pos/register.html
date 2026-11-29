@@ -311,6 +311,11 @@
             <label>Due date <input type="date" id="bDue" required></label>
             <label>Bill amount ₱ <input type="text" id="bAmount" inputmode="decimal" required></label>
         </div>
+        <label class="check"><input type="checkbox" id="bPart"> Paying only part of the bill <span class="muted">(e.g. a credit card: the rest is paid another day)</span></label>
+        <label id="bPartField" hidden>Paying now ₱ <span class="muted">(the bill amount above is the whole statement; charges are on what's paid now)</span>
+            <input type="text" id="bPartAmt" inputmode="decimal">
+        </label>
+        <div id="bStatement" class="quote" role="status" hidden></div>
         <label id="bLateField" hidden>Late charge ₱ <span class="muted">(overdue: type the penalty printed on the bill; leave empty for <span id="bLateRule">the biller rule's</span>)</span>
             <input type="text" id="bLate" inputmode="decimal">
         </label>
@@ -355,7 +360,23 @@
                 </div>
             </div>
             <div id="billsCashBlock" class="stack">
-                <div class="total-row"><span>To collect <span class="muted small">(each bill to the whole peso)</span></span><strong id="billsDue">₱0.00</strong></div>
+                <div class="total-row"><span>To collect <span class="muted small">(the total, to the whole peso)</span></span><strong id="billsDue">₱0.00</strong></div>
+                {% if wallets %}
+                <label class="check" id="bSplitField"><input type="checkbox" id="bSplitPay"> Part paid by GCash/Maya, the rest in cash</label>
+                <div id="bSplitBlock" class="stack" hidden>
+                    <div class="choice">
+                        {% for w in wallets %}
+                        <label class="pill"><input type="radio" name="b_split_wallet" value="{{ w.id }}" data-name="{{ w.name }}" {{ 'checked' if loop.first }}> {{ w.name }}</label>
+                        {% endfor %}
+                    </div>
+                    <div class="row2">
+                        <label>Amount sent ₱ <input type="text" id="bSplitAmount" inputmode="numeric"></label>
+                        <label>Reference no. <input type="text" id="bSplitRef" maxlength="60"></label>
+                    </div>
+                    <p class="alert alert-error small" id="bSplitRefWarn" hidden></p>
+                    <div class="total-row"><span>Cash to collect</span><strong id="bSplitCash">₱0.00</strong></div>
+                </div>
+                {% endif %}
                 <label class="cash">Cash received ₱ <input type="text" id="bCash" inputmode="decimal"></label>
                 <div class="total-row change"><span>Change</span><strong id="billsChange">₱0.00</strong></div>
             </div>

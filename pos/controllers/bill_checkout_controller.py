@@ -16,13 +16,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.controllers.bill_controller import (
     build_record,
     check_account_for_biller,
+    check_part_payment,
     has_active_biller_rule,
     find_monthly_duplicate,
     monthly_duplicate_message,
     quote_bill,
+    statement_paid,
 )
 from pos.auth_adapter import User
-from pos.controllers.sale_controller import PosError, _check_reference, _money, clean_text
+from pos.controllers.sale_controller import PosError, _check_reference, _money, clean_text, split_payment
 from pos.controllers.settings_controller import add_audit
 from pos.models import PosSale, PosSaleBill, PosWallet
 from pos.money import cash_due_cents
@@ -47,6 +49,16 @@ def _detail(exc: HTTPException) -> str:
     return exc.detail if isinstance(exc.detail, str) else "please check the details"
 
 
+def _statement(value: Optional[str], amount_cents: int, label: str = "Statement amount") -> Optional[int]:
+    """The whole statement amount in cents for a part payment; None when it isn't one."""
+    if value is None or not str(value).strip():
+        return None
+    cents = _money(value, label)
+    if cents <= amount_cents:
+        raise PosError(f"{label} must be more than the amount paid now (or untick part payment)")
+    return cents
+
+
 def _typed_late(value: Optional[str], label: str = "Late charge") -> Optional[float]:
     """The late charge typed from the bill, in pesos; None when left empty (the biller rule's applies)."""
     if value is None or not str(value).strip():
@@ -56,7 +68,7 @@ def _typed_late(value: Optional[str], label: str = "Late charge") -> Optional[fl
 
 async def quote(
     db: AsyncSession, *, biller: str, account: str, amount: str, due_date: Optional[date], personal: bool,
-    late_charge: Optional[str] = None,
+    late_charge: Optional[str] = None, statement_amt: Optional[str] = None,
 ) -> dict:
     """Charges for one bill before it's added to the list, with the checks the save makes."""
     key = clean_text(biller, 120)
@@ -72,9 +84,19 @@ async def quote(
     cents = _money(amount, "Bill amount")
     if cents <= 0:
         raise PosError("Bill amount must be more than zero")
-    existing = account_key and await find_monthly_duplicate(db, account=account_key, bill_amt=cents / 100)
-    if existing:
-        raise PosError(monthly_duplicate_message(account_key, cents / 100, existing))
+    statement = _statement(statement_amt, cents)
+    part = None
+    if statement:
+        error = account_key and await check_part_payment(db, key, account_key, statement / 100, cents / 100)
+        if error:
+            raise PosError(error)
+        paid = await statement_paid(db, key, account_key, statement / 100) if account_key else 0
+        paid_cents = peso_cents(paid)
+        part = {"statement_cents": statement, "paid_before_cents": paid_cents, "left_after_cents": statement - paid_cents - cents}
+    else:
+        existing = account_key and await find_monthly_duplicate(db, account=account_key, bill_amt=cents / 100)
+        if existing:
+            raise PosError(monthly_duplicate_message(account_key, cents / 100, existing))
     amounts = await quote_bill(
         db, biller=key, bill_amt=cents / 100, due_date=due_date, personal="paid" if personal else None,
         late_charge_typed=_typed_late(late_charge),
@@ -88,6 +110,7 @@ async def quote(
         "rule_late_charge_cents": peso_cents(rule["late_charge"]),  # before any typed amount
         "charge_cents": peso_cents(amounts["charge"]),
         "total_cents": peso_cents(amounts["total"]),
+        "part": part,
     }
 
 
@@ -102,6 +125,7 @@ async def prepare_bills(
 
     prepared: list[tuple[str, dict, int]] = []
     seen: set[tuple[str, int]] = set()  # same account and amount: a duplicate
+    in_list: dict[tuple[str, str, int], int] = {}  # part payments per statement in this list, in cents
     for index, bill in enumerate(bills, start=first_index):
         label = _label(index, bill)
         biller = clean_text(bill.biller, 120)
@@ -112,9 +136,18 @@ async def prepare_bills(
         late_typed = _typed_late(bill.late_charge, f"{label} late charge")
         if not await has_active_biller_rule(db, biller):
             raise PosError(f"{label}: {biller} has no biller rule yet. Add it first.")
-        if (account, amount) in seen:
-            raise PosError(f"{label}: duplicate, the same account and amount is already in the list")
-        seen.add((account, amount))
+        statement = _statement(bill.statement_amt, amount, f"{label} statement amount")
+        if statement:
+            # Part payments of one statement in the same list add up against what's left on it.
+            key = (biller, account, statement)
+            error = await check_part_payment(db, biller, account, statement / 100, amount / 100, in_list.get(key, 0) / 100)
+            if error:
+                raise PosError(f"{label}: {error}")
+            in_list[key] = in_list.get(key, 0) + amount
+        else:
+            if (account, amount) in seen:
+                raise PosError(f"{label}: duplicate, the same account and amount is already in the list")
+            seen.add((account, amount))
         try:
             record_in = RecordCreate(
                 txn_datetime=now,
@@ -129,13 +162,14 @@ async def prepare_bills(
                 payment_reference=clean_text(bill.payment_reference, 120),
                 personal=personal,
                 late_charge_typed=late_typed,
+                statement_amt=statement / 100 if statement else None,
             )
             payload = await prepare_new_record(db, record_in, user)
         except ValidationError as exc:
             raise PosError(f"{label}: please check the details") from exc
         except HTTPException as exc:
             raise PosError(f"{label}: {_detail(exc)}") from exc
-        existing = await find_monthly_duplicate(db, account=account, bill_amt=amount / 100, txn_date=now.date())
+        existing = not statement and await find_monthly_duplicate(db, account=account, bill_amt=amount / 100, txn_date=now.date())
         if existing:
             raise PosError(f"{label}: {monthly_duplicate_message(account, amount / 100, existing)}")
         amounts = await quote_bill(
@@ -170,7 +204,8 @@ async def finish_bills(db: AsyncSession, records: list, user: User) -> None:
 
 
 async def _bills_sale(db: AsyncSession, records: list, *, method: Optional[str], reference: Optional[str],
-                     cash: int, change: int, personal: Optional[str], user: User) -> PosSale:
+                     cash: int, change: int, personal: Optional[str], user: User, split: Optional[dict] = None,
+                     rounding: int = 0) -> PosSale:
     """
     A sale of only these bills, as when they're rung up in the shop sale: it holds the one payment
     (cash and change, or the GCash/Maya/bank transfer) for the receipt and the History list. Its own
@@ -179,7 +214,8 @@ async def _bills_sale(db: AsyncSession, records: list, *, method: Optional[str],
     if method is None:
         payment = {"payment_method": "shop"}
     elif method == "CASH":
-        payment = {"payment_method": "cash", "cash_cents": cash, "change_cents": change}
+        payment = {"payment_method": "cash", "cash_cents": cash, "change_cents": change, "rounding_cents": rounding,
+                   **(split or {})}
     elif method in WALLET_METHODS:
         wallet = (
             await db.execute(
@@ -216,21 +252,37 @@ async def checkout(db: AsyncSession, data: BillsCheckoutIn, user: User) -> dict:
         if not reference:
             raise PosError(f"Enter the {METHOD_NAMES[method]} reference no.")
         await _check_reference(db, reference)  # one transfer, used once: not again for a cash-in or sale
+    split = None
+    if (data.split_amount or "").strip():
+        if method != "CASH":
+            raise PosError("Only a cash payment can have part paid by GCash/Maya")
+        split = await split_payment(db, data.split_wallet_id, data.split_amount, data.split_reference)
 
     prepared = await prepare_bills(
         db, data.bills, method=method, reference=reference, personal=data.personal, user=user, now=datetime.now()
     )
     totals = [total for _, _, total in prepared]
+    rounding = 0
     if method is None:
         due, cash, cash_each = 0, 0, [0] * len(prepared)
     elif method == "CASH":
-        # Each bill is collected to the whole peso (as on the entry form and in End of day).
         cash_each = [cash_due_cents(total) for total in totals]
-        due = sum(cash_each)
-        cash = _money(data.cash, "Cash received")
+        # The whole total is rounded to the peso once, not each bill; the difference is kept on the sale.
+        due = cash_due_cents(sum(totals))
+        rounding = due - sum(cash_each)
+        if split:
+            if split["split_cents"] > due:
+                raise PosError(f"Amount sent by {split['split_wallet_name']} is more than the total (₱{due / 100:,.2f})")
+            due -= split["split_cents"]  # the rest is in cash
+        if (data.cash or "").strip():
+            cash = _money(data.cash, "Cash received")
+        elif due <= 0:
+            cash = 0  # all of it was sent by GCash/Maya
+        else:
+            raise PosError("Enter the cash received")
         if cash < due:
-            raise PosError(f"Cash received is less than the total (₱{due / 100:,.2f})")
-        cash_each[-1] += cash - due  # the change is on the last bill, so the bills add up to what was handed over
+            raise PosError(f"Cash received is less than the {'rest' if split else 'total'} (₱{due / 100:,.2f})")
+        cash_each[-1] += cash - due + rounding  # the change is on the last bill, so the bills add up to what was handed over
     else:
         cash_each = list(totals)  # GCash, Maya and bank: exact, no change
         due = cash = sum(totals)
@@ -238,7 +290,7 @@ async def checkout(db: AsyncSession, data: BillsCheckoutIn, user: User) -> dict:
     try:
         records = await add_bills(db, prepared, cash_each)
         sale = await _bills_sale(db, records, method=method, reference=reference, cash=cash, change=cash - due,
-                                 personal=data.personal, user=user)
+                                 personal=data.personal, user=user, split=split, rounding=rounding)
         await db.commit()
     except Exception:
         await db.rollback()
@@ -257,6 +309,8 @@ async def checkout(db: AsyncSession, data: BillsCheckoutIn, user: User) -> dict:
         "cash_cents": cash,
         "change_cents": cash - due,
         "payment_method": method,
+        "split_cents": split["split_cents"] if split else 0,
+        "split_wallet_name": split["split_wallet_name"] if split else None,
         "customer_name": first.customer_name,
         "cp_number": first.cp_number,
     }

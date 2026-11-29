@@ -63,6 +63,10 @@ function formatStatusPill(value) {
 
 function paymentStatePill(row) {
     const isProcessed = Boolean(row && row.payment_reference);
+    if (!isProcessed && row && row.paid_to_biller) {
+        const balance = round2(Number(row.biller_due || 0) - Number(row.paid_to_biller));
+        return `<span class="status-pill status-warning" title="Paid ₱${currency(row.paid_to_biller)} to the biller so far">Pending · ₱${currency(balance)} left</span>`;
+    }
     const label = isProcessed ? "Processed" : "Pending";
     const cls = isProcessed ? "status-success" : "status-warning";
     return `<span class="status-pill ${cls}">${label}</span>`;
@@ -173,6 +177,8 @@ const dom = {
     customerName: document.getElementById("customerName"),
     cpNumber: document.getElementById("cpNumber"),
     billAmt: document.getElementById("billAmt"),
+    ownerBill: document.getElementById("ownerBill"),
+    ownerBillField: document.getElementById("ownerBillField"),
     amt2: document.getElementById("amt2"),
     charge: document.getElementById("charge"),
     total: document.getElementById("total"),
@@ -229,10 +235,27 @@ function computeCharge(biller, billAmount) {
     return round2(Math.ceil((amount - 3300) / 1000) * 10 + 15);
 }
 
+// Editing a saved bill: its charges were set at entry, so they're kept (and can be typed), not computed
+// again. The owner's own bill has no service or late charge.
+let loadedPersonal = "";
+const isEditing = () => !!dom.recordId.value;
+const isOwnerBill = () => !!dom.ownerBill?.checked;
+
+function syncOwnerBill() {
+    const owner = isOwnerBill();
+    if (owner) {
+        dom.charge.value = "0.00";
+        dom.amt2.value = "0";
+    }
+    dom.charge.readOnly = !isEditing() || owner;
+    dom.amt2.readOnly = owner;
+}
+
 function recomputeFinancials() {
     const billAmt = round2(dom.billAmt.value);
-    const lateCharge = round2(dom.amt2.value);
-    const charge = computeCharge(dom.biller.value, billAmt);
+    const owner = isOwnerBill();
+    const lateCharge = owner ? 0 : round2(dom.amt2.value);
+    const charge = owner ? 0 : isEditing() ? round2(dom.charge.value) : computeCharge(dom.biller.value, billAmt);
     const total = round2(billAmt + lateCharge + charge);
     const cash = round2(dom.cash.value);
     const change = round2(cash - cashExpected(total, cash, dom.paymentMethod?.value));
@@ -735,6 +758,11 @@ function clearForm() {
     setCurrentTxnDate();
     updateCurrentDateTime();
     dom.billAmt.value = "0";
+    if (billerPay.section) billerPay.section.hidden = true;
+    loadedPersonal = "";
+    if (dom.ownerBill) dom.ownerBill.checked = false;
+    if (dom.ownerBillField) dom.ownerBillField.hidden = true;
+    syncOwnerBill();
     dom.amt2.value = "0";
     dom.cash.value = "0";
     dom.reference.value = "";
@@ -800,6 +828,11 @@ async function openEdit(id) {
     dom.cpNumber.value = valueOrEmpty(data.cp_number);
     dom.billAmt.value = valueOrEmpty(data.bill_amt);
     dom.amt2.value = valueOrEmpty(data.late_charge ?? data.amt2);
+    dom.charge.value = round2(data.charge).toFixed(2);  // as set at entry; not computed again
+    loadedPersonal = data.personal || "";
+    if (dom.ownerBill) dom.ownerBill.checked = !!loadedPersonal;
+    if (dom.ownerBillField) dom.ownerBillField.hidden = false;
+    syncOwnerBill();
     dom.cash.value = valueOrEmpty(data.cash);
     dom.dueDate.value = valueOrEmpty(data.due_date);
     dom.notes.value = valueOrEmpty(data.notes);
@@ -819,6 +852,7 @@ async function openEdit(id) {
     syncConfirmationReferenceState();
     updateCurrentDateTime();
     recomputeFinancials();
+    loadBillerPayments(data.id);
 
     dom.dialog.showModal();
 }
@@ -838,6 +872,110 @@ async function removeRecord(id) {
     table.ajax.reload(null, false);
 }
 
+// ---------- Payments to the biller a part at a time (the bill stays Pending until fully paid) ----------
+const billerPay = {
+    section: document.getElementById("billerPayments"),
+    summary: document.getElementById("billerPaymentsSummary"),
+    body: document.getElementById("billerPaymentsBody"),
+    amount: document.getElementById("bpAmount"),
+    date: document.getElementById("bpDate"),
+    referenceInput: document.getElementById("bpReference"),
+    channel: document.getElementById("bpChannel"),
+    add: document.getElementById("bpAdd"),
+    recordId: null,
+    inParts: false, // has payments: the payment reference follows them (set when fully paid)
+    reference: "",
+};
+
+function renderBillerPayments(data) {
+    billerPay.inParts = data.items.length > 0;
+    billerPay.reference = data.payment_reference || "";
+    billerPay.body.innerHTML = data.items.length
+        ? data.items
+              .map(
+                  (p) => `<tr><td>${escapeText(p.paid_on)}</td><td class="align-right">${currency(p.amount)}</td>
+                    <td>${escapeText(p.reference)}</td><td>${escapeText(p.channel)}</td>
+                    <td><button type="button" class="btn btn-small" data-bp-delete="${p.id}">Remove</button></td></tr>`,
+              )
+              .join("")
+        : '<tr><td colspan="5">None yet. Paying the biller a part at a time? Add each payment here.</td></tr>';
+    const status = data.items.length && data.balance <= 0 ? "Fully paid: Processed." : data.items.length ? "Pending until the balance is zero." : "";
+    billerPay.summary.textContent =
+        `The biller is owed ₱${currency(data.due)} (the bill amount, without charges). Paid ₱${currency(data.paid)}, balance ₱${currency(data.balance)}. ${status}`;
+    document.getElementById("billerPaymentForm").hidden = data.items.length > 0 && data.balance <= 0;
+    if (dom.paymentReference) {
+        // While it's paid in parts, the payment reference is set from the payments (when fully paid).
+        if (billerPay.inParts) dom.paymentReference.value = billerPay.reference;
+        dom.paymentReference.readOnly = billerPay.inParts;
+    }
+    if (billerPay.inParts && data.balance <= 0 && dom.paymentChannel && data.payment_channel) {
+        dom.paymentChannel.value = data.payment_channel;  // set by the last payment
+    }
+    billerPay.amount.value = "";
+    billerPay.amount.placeholder = data.balance > 0 ? `up to ${currency(data.balance)}` : "";
+}
+
+async function loadBillerPayments(recordId) {
+    billerPay.recordId = recordId;
+    billerPay.inParts = false;
+    if (dom.paymentReference) dom.paymentReference.readOnly = false;
+    if (!billerPay.section) return;
+    billerPay.section.hidden = true;
+    try {
+        const response = await fetch(`/api/records/${recordId}/payments`);
+        if (!response.ok || billerPay.recordId !== recordId) return;
+        renderBillerPayments(await response.json());
+        billerPay.date.value = new Date().toLocaleDateString("en-CA");
+        billerPay.referenceInput.value = "";
+        billerPay.channel.value = dom.paymentChannel?.value || "";
+        billerPay.section.hidden = false;
+    } catch (err) {
+        /* the rest of the edit still works */
+    }
+}
+
+async function billerPaymentRequest(url, options) {
+    const response = await fetch(url, options);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        await showMessage(typeof data.detail === "string" ? data.detail : "Could not save the payment.", "Payments to the biller");
+        return null;
+    }
+    renderBillerPayments(data);
+    table.ajax.reload(null, false);
+    return data;
+}
+
+if (billerPay.add) {
+    billerPay.add.addEventListener("click", async () => {
+        const amount = round2(billerPay.amount.value);
+        if (amount <= 0) return showMessage("Enter the amount paid to the biller.", "Payments to the biller");
+        billerPay.add.disabled = true;
+        try {
+            const ok = await billerPaymentRequest(`/api/records/${billerPay.recordId}/payments`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    amount,
+                    paid_on: billerPay.date.value || null,
+                    reference: billerPay.referenceInput.value.trim() || null,
+                    channel: billerPay.channel.value || null,
+                }),
+            });
+            if (ok) billerPay.referenceInput.value = "";
+        } finally {
+            billerPay.add.disabled = false;
+        }
+    });
+    billerPay.body.addEventListener("click", async (event) => {
+        const btn = event.target.closest("[data-bp-delete]");
+        if (!btn) return;
+        const confirmed = await showConfirm("Remove this payment to the biller?", "Payments to the biller");
+        if (!confirmed) return;
+        await billerPaymentRequest(`/api/records/${billerPay.recordId}/payments/${btn.dataset.bpDelete}`, { method: "DELETE" });
+    });
+}
+
 function payloadFromForm() {
     syncConfirmationReferenceState();
     recomputeFinancials();
@@ -849,6 +987,8 @@ function payloadFromForm() {
         customer_name: dom.customerName.value.trim(),
         cp_number: dom.cpNumber.value.trim(),
         bill_amt: round2(dom.billAmt.value),
+        // Editing: the owner's own bill ("shop" stays from shop funds) or a customer's ("").
+        ...(isEditing() ? { personal: isOwnerBill() ? (loadedPersonal === "shop" ? "shop" : "paid") : "" } : {}),
         late_charge: round2(dom.amt2.value),
         charge: round2(dom.charge.value),
         total: round2(dom.total.value),
@@ -859,6 +999,7 @@ function payloadFromForm() {
         reference: dom.reference.value.trim() || null,
         payment_channel: dom.paymentChannel ? (dom.paymentChannel.value || null) : null,
         payment_reference: dom.paymentReference ? dom.paymentReference.value.trim() || null : null,
+        ...(billerPay.inParts ? { payment_reference: billerPay.reference || null } : {}),
         confirmation_reference: dom.confirmationReference ? dom.confirmationReference.value.trim() || null : null,
         payment_method: dom.paymentMethod ? (dom.paymentMethod.value || null) : null,
     };
@@ -907,7 +1048,7 @@ function validatePayload(payload) {
     }
 
     const toCollect = cashExpected(payload.total, payload.cash, payload.payment_method);
-    if (payload.cash < toCollect) {
+    if (payload.personal !== "shop" && payload.cash < toCollect) {
         showMessage(`Cash must be at least ${toCollect.toFixed(2)}.`, "Validation");
         return false;
     }
@@ -1068,7 +1209,13 @@ Object.values(filters).forEach((el) => {
     el.addEventListener("change", () => table.ajax.reload());
 });
 
-[dom.biller, dom.billAmt, dom.amt2, dom.cash].forEach((el) => {
+if (dom.ownerBill) {
+    dom.ownerBill.addEventListener("change", () => {
+        syncOwnerBill();
+        recomputeFinancials();
+    });
+}
+[dom.biller, dom.billAmt, dom.amt2, dom.charge, dom.cash].filter(Boolean).forEach((el) => {
     el.addEventListener("input", recomputeFinancials);
     el.addEventListener("change", recomputeFinancials);
 });

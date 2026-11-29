@@ -10,7 +10,7 @@ from sqlmodel import select
 
 from pos.auth_adapter import User, display_name, get_current_user, page_admin, page_user, pin_matches
 from app.auth import is_business_owner
-from app.controllers.bill_controller import double_payment_reminders, get_distinct_billers
+from app.controllers.bill_controller import double_payment_reminders, get_distinct_billers, open_statement, statement_left
 from pos.controllers import bill_checkout_controller as bills
 from pos.controllers import draft_controller as drafts
 from pos.controllers import parked_controller as parked
@@ -181,6 +181,17 @@ async def bill_reminders(
     return [r for r in items if r["reference"] not in done]
 
 
+@router.get("/api/bills/statement")
+async def bill_open_statement(
+    biller: str = Query(""),
+    account: str = Query(""),
+    _: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """A statement of this account paid a part at a time, with something still left on it (or null)."""
+    return await open_statement(db, biller, account)
+
+
 @router.get("/api/quote/bill")
 async def bill_quote(
     biller: str = Query(""),
@@ -189,13 +200,15 @@ async def bill_quote(
     due_date: Optional[date] = Query(None),
     personal: bool = Query(False),
     late_charge: str = Query(""),
+    statement: str = Query(""),
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Charges for one bill before it goes on the list; needs_rule when the biller has no rule yet."""
     try:
         return await bills.quote(
-            db, biller=biller, account=account, amount=amount, due_date=due_date, personal=personal, late_charge=late_charge
+            db, biller=biller, account=account, amount=amount, due_date=due_date, personal=personal, late_charge=late_charge,
+            statement_amt=statement,
         )
     except sales.PosError as exc:
         raise _bad_request(exc)
@@ -431,6 +444,7 @@ async def sale_receipt(
             "business_profile": profile,
             "receipt_settings": _build_receipt_settings(profile) if bills else None,
             "payment": {"with_sale": True, "sale_no": sale.sale_no},  # on each bill's own receipt
+            "statement_left": await statement_left(db, bills),
             "settings": await get_settings(db),
             "business": await receipt_business(db),
             "cashier": await _cashier_name(db, sale.cashier_user_id),

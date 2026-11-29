@@ -21,9 +21,12 @@ async def init_db() -> None:
     from app.models import (  # noqa: F401
         BillerRule,
         BillRecord,
+        BillPayment,
         BillRecordImportRaw,
         BusinessProfile,
         Customer,
+        PaymentChannel,
+        PaymentChannelEntry,
         RecordAuditLog,
         UserAccount,
     )
@@ -119,6 +122,8 @@ async def init_db() -> None:
             await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_bill_records_settled_at ON bill_records(settled_at)"))
         if "personal" not in col_names:
             await conn.execute(text("ALTER TABLE bill_records ADD COLUMN personal VARCHAR(8)"))
+        if "statement_amt" not in col_names:
+            await conn.execute(text("ALTER TABLE bill_records ADD COLUMN statement_amt FLOAT"))
         if "late_charge" not in col_names:
             await conn.execute(text("ALTER TABLE bill_records ADD COLUMN late_charge FLOAT NOT NULL DEFAULT 0"))
             if "amt2" in col_names:
@@ -146,6 +151,13 @@ async def init_db() -> None:
             await conn.execute(text("ALTER TABLE biller_rules ADD COLUMN system_charge_maya FLOAT NOT NULL DEFAULT 0"))
         if "system_charge_bayad" not in biller_col_names:
             await conn.execute(text("ALTER TABLE biller_rules ADD COLUMN system_charge_bayad FLOAT NOT NULL DEFAULT 0"))
+        channel_cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(payment_channels)"))).fetchall()}
+        if "starting_balance" not in channel_cols:
+            await conn.execute(text("ALTER TABLE payment_channels ADD COLUMN starting_balance FLOAT"))
+        if "balance_since" not in channel_cols:
+            await conn.execute(text("ALTER TABLE payment_channels ADD COLUMN balance_since DATETIME"))
+        if "bayad_fee" not in biller_col_names:
+            await conn.execute(text("ALTER TABLE biller_rules ADD COLUMN bayad_fee FLOAT NOT NULL DEFAULT 0"))
         if "system_charge_bpi_cc" not in biller_col_names:
             await conn.execute(text("ALTER TABLE biller_rules ADD COLUMN system_charge_bpi_cc FLOAT NOT NULL DEFAULT 0"))
         if "system_charge_bpi" not in biller_col_names:
@@ -285,3 +297,10 @@ async def init_db() -> None:
                 """
             )
         )
+
+    # Bills already fully paid to the biller in parts but still Pending (e.g. the balance rule changed) are Processed.
+    from app.controllers.bill_controller import settle_fully_paid
+
+    async with AsyncSessionLocal() as session:
+        if await settle_fully_paid(session):
+            await session.commit()

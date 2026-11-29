@@ -199,6 +199,22 @@ async def _quote_wallet_lines(db: AsyncSession, data: SaleIn, schedule) -> list[
     return out
 
 
+
+async def split_payment(db: AsyncSession, wallet_id: Optional[int], amount: Optional[str], reference: Optional[str]) -> dict:
+    """Part of a cash payment sent to the shop's GCash/Maya (whole pesos, with its reference no.); the rest is in cash.
+    Bills paid this way stay recorded as cash (one method per bill); the GCash/Maya part is on the sale."""
+    wallet = await _get_active(db, PosWallet, wallet_id, "GCash/Maya account for the part sent")
+    cents = _money(amount, f"Amount sent by {wallet.name}")
+    if cents <= 0:
+        raise PosError(f"Amount sent by {wallet.name} must be more than zero")
+    if cents % 100:
+        raise PosError(f"Amount sent by {wallet.name} must be in whole pesos (the rest is collected in cash)")
+    reference = clean_text(reference, 60)
+    if not reference:
+        raise PosError(f"Enter the {wallet.name} reference no.")
+    await _check_reference(db, reference)
+    return {"split_wallet_id": wallet.id, "split_wallet_name": wallet.name, "split_reference": reference, "split_cents": cents}
+
 async def create_sale(db: AsyncSession, data: SaleIn, user: User) -> PosSale:
     """
     A shop sale: services and loads (its own lines), plus anything paid together with it: cash-ins,
@@ -334,26 +350,17 @@ async def create_sale(db: AsyncSession, data: SaleIn, user: User) -> PosSale:
             raise PosError("A sale with a cash-in or cash-out is paid in cash only")
         if data.is_job_order:
             raise PosError("A job order's down payment can't be split between cash and GCash/Maya")
-        split_wallet = await _get_active(db, PosWallet, data.split_wallet_id, "GCash/Maya account for the part sent")
-        split_amount = _money(data.split_amount, f"Amount sent by {split_wallet.name}")
-        if split_amount <= 0:
-            raise PosError(f"Amount sent by {split_wallet.name} must be more than zero")
-        if split_amount % 100:
-            raise PosError(f"Amount sent by {split_wallet.name} must be in whole pesos (the rest is collected in cash)")
-        split_reference = clean_text(data.split_reference, 60)
-        if not split_reference:
-            raise PosError(f"Enter the {split_wallet.name} reference no.")
-        await _check_reference(db, split_reference)
-        # Bills in the sale stay recorded as cash (one method per bill); the GCash/Maya part is on the sale.
-        split = {"split_wallet_id": split_wallet.id, "split_wallet_name": split_wallet.name,
-                 "split_reference": split_reference, "split_cents": split_amount}
+        split = await split_payment(db, data.split_wallet_id, data.split_amount, data.split_reference)
 
     if payment is None:
         # Each part is collected as it would be on its own (the sale and each bill to the whole peso,
         # cash-ins with their fee); a cash-out pays toward it (the shop gives back what's left).
         bill_cash = [cash_due_cents(total) for total in bill_totals]
         wallet_net = sum(quote.collect_cents - quote.give_cents for *_, quote in wallet_txns)
-        need = cash_due_cents(due) + sum(bill_cash) + wallet_net
+        # The whole total is rounded to the peso once (₱1,938.46 + ₱843.16 = ₱2,781.62 → ₱2,782), not each part.
+        parts = cash_due_cents(due) + sum(bill_cash) + wallet_net
+        need = cash_due_cents(due + sum(bill_totals) + wallet_net)
+        rounding = need - parts
         if split:
             if split["split_cents"] > need:
                 raise PosError(f"Amount sent by {split['split_wallet_name']} is more than the total (₱{need / 100:,.2f})")
@@ -366,7 +373,8 @@ async def create_sale(db: AsyncSession, data: SaleIn, user: User) -> PosSale:
             raise PosError("Enter the cash received")
         if cash < need:
             raise PosError(f"Cash received is less than the amount due (₱{need / 100:,.2f})")
-        payment = {"payment_method": "cash", "cash_cents": cash, "change_cents": cash - need, **(split or {})}
+        payment = {"payment_method": "cash", "cash_cents": cash, "change_cents": cash - need, "rounding_cents": rounding,
+                   **(split or {})}
     elif payment["payment_method"] == "shop":
         bill_cash = [0] * len(bill_totals)
     else:
@@ -967,6 +975,7 @@ class DaySummary:
     cash_out_fees_cents: int = 0
     drawer_cents: int = 0
     shop_cash_cents: int = 0  # cash from shop sales, down payments and balances
+    rounding_cents: int = 0  # from rounding each sale's whole cash total instead of each part
     ewallet_drawer_cents: int = 0  # GCash/Maya cash-in collected minus cash-out paid out
     # wallet name -> {"loads", "cash_ins", "cash_outs", "payments"} (signed, as they move the wallet)
     wallet_parts: dict = field(default_factory=lambda: defaultdict(lambda: defaultdict(int)))
@@ -1082,6 +1091,10 @@ async def day_summary(
 
     with_lines = {line.sale_id for line in lines} if completed else set()
     for sale in completed.values():
+        if sale.rounding_cents and sale.payment_method == "cash":
+            out.rounding_cents += sale.rounding_cents
+            out.drawer_cents += sale.rounding_cents
+            out.by_cashier[who(sale.cashier_user_id)][1] += sale.rounding_cents
         if sale.split_cents:
             # Part sent to the shop's GCash/Maya: in that wallet, not the drawer (the parts were counted as cash).
             out.wallet_deltas[sale.split_wallet_name] += sale.split_cents
@@ -1197,13 +1210,29 @@ async def add_bills(db: AsyncSession, out: DaySummary, start: date, end: date, w
         elif method in first_of_provider:
             out.wallet_deltas[first_of_provider[method]] += total
 
-    settled = (
-        await db.execute(select(BillRecord).where(BillRecord.settled_at >= lo, BillRecord.settled_at < hi))
-    ).scalars().all()
-    for bill in settled:
-        # The biller gets the bill amount and late charge; the service charge stays with the shop.
-        to_biller = _bill_cents(bill.total) - _bill_cents(bill.charge)
-        channel = str(bill.payment_channel or "").strip().upper() or "NOT SET"
+    # The biller gets the bill amount plus the channel's system charge; the service and late charges stay with the
+    # shop. A bill paid to the biller a part at a time counts each payment on the day it was paid.
+    from app.controllers.bill_controller import _get_biller_system_charge_maps, biller_payout
+    from app.models import BillPayment
+
+    system_maps = await _get_biller_system_charge_maps(db)
+    in_parts = set((await db.execute(select(BillPayment.record_id).distinct())).scalars().all())
+    settled = [
+        b for b in (
+            await db.execute(select(BillRecord).where(BillRecord.settled_at >= lo, BillRecord.settled_at < hi))
+        ).scalars().all()
+        if b.id not in in_parts
+    ]
+    payouts = [(bill.payment_channel, biller_payout(bill.biller, bill.payment_channel, bill.bill_amt, system_maps)) for bill in settled]
+    parts = (await db.execute(select(BillPayment).where(BillPayment.paid_at >= lo, BillPayment.paid_at < hi))).scalars().all()
+    if parts:
+        billers = dict((await db.execute(
+            select(BillRecord.id, BillRecord.biller).where(BillRecord.id.in_({p.record_id for p in parts}))
+        )).all())
+        payouts += [(p.channel, biller_payout(billers.get(p.record_id), p.channel, p.amount, system_maps)) for p in parts]
+    for payment_channel, amount in payouts:
+        to_biller = _bill_cents(amount)
+        channel = str(payment_channel or "").strip().upper() or "NOT SET"
         out.bills_settled[channel][0] += 1
         out.bills_settled[channel][1] += to_biller
         if channel == "CASH":

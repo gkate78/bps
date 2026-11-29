@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Channel Balances | Bills Admin{% endblock %}
+{% block topbar_title %}Channel Balances{% endblock %}
+{% block topbar_subtitle %}What's left in each card or other payment channel until it's paid and replenished.{% endblock %}
+{% block topbar_actions %}
+<a href="/admin/records" class="btn btn-secondary">Back to Records</a>
+<a href="/admin/settings#payment-channels" class="btn btn-secondary">Settings</a>
+{% endblock %}
+
+{% block content %}
+{% if error %}<section class="panel"><div class="alert-error">{{ error }}</div></section>{% endif %}
+{% if success %}<section class="panel"><div class="alert-success">{{ success }}</div></section>{% endif %}
+
+{% if not balances %}
+<section class="panel"><p class="status-text">No other payment channels yet. Add them in <a href="/admin/settings#payment-channels">Admin Settings</a>.</p></section>
+{% endif %}
+
+{% for b in balances %}
+{% set c = b.channel %}
+<section class="panel" id="{{ c.code }}">
+    <div class="panel-head">
+        <h2>{{ c.name or c.code }} <span class="status-text">({{ c.code }}{% if not c.is_active %}, turned off{% endif %}, fee ₱{{ "{:,.2f}".format(c.fee) }} per payment)</span></h2>
+    </div>
+    {% if b.starting is none %}
+    <p class="status-text">No starting balance yet. Enter the funds on hand (e.g. the card's available credit) and the day it's as of.</p>
+    {% else %}
+    <div class="channel-balance-summary">
+        <div><span class="status-text">Starting, {{ b.since.strftime("%m/%d/%Y") }}</span><strong>₱{{ "{:,.2f}".format(b.starting) }}</strong></div>
+        <div><span class="status-text">Paid to billers ({{ b.count }})</span><strong>− ₱{{ "{:,.2f}".format(b.used) }}</strong></div>
+        <div><span class="status-text">Replenished / corrections</span><strong>{{ "+" if b.added >= 0 else "−" }} ₱{{ "{:,.2f}".format(b.added|abs) }}</strong></div>
+        <div class="{{ 'short' if b.left < 0 }}"><span class="status-text">Left</span><strong>₱{{ "{:,.2f}".format(b.left) }}</strong></div>
+    </div>
+    {% endif %}
+
+    <div class="inline-forms">
+        <form method="post" action="/admin/channel-balances/{{ c.code }}/starting" class="inline-form">
+            <label>Starting balance ₱ <input type="number" name="amount" min="0" step="0.01" required
+                   value="{{ '%.2f' % b.starting if b.starting is not none else '' }}"></label>
+            <label>As of <input type="date" name="as_of" value="{{ b.since.strftime('%Y-%m-%d') if b.since else today }}"></label>
+            <button type="submit" class="btn btn-secondary">Save starting balance</button>
+        </form>
+        {% if b.starting is not none %}
+        <form method="post" action="/admin/channel-balances/{{ c.code }}/entries" class="inline-form">
+            <label>Kind
+                <select name="kind"><option value="replenish">Replenished (paid the card)</option><option value="adjust">Correction (+ or −)</option></select>
+            </label>
+            <label>Amount ₱ <input type="number" name="amount" step="0.01" required></label>
+            <label>Date <input type="date" name="on" value="{{ today }}"></label>
+            <label>Note <input type="text" name="note" maxlength="200" placeholder="e.g. payment reference"></label>
+            <button type="submit" class="btn btn-primary">Add</button>
+        </form>
+        {% endif %}
+    </div>
+
+    {% if b.rows %}
+    <div class="table-scroll">
+        <table class="display users-grid" style="width:100%; margin-top:0.75rem;">
+            <thead><tr><th>Date</th><th>What</th><th>Reference / note</th><th class="amount-cell">Amount</th><th class="amount-cell">Balance</th><th></th></tr></thead>
+            <tbody>
+                {% for r in b.rows|reverse %}
+                <tr>
+                    <td>{{ r.at.strftime("%m/%d/%Y %H:%M") if r.at else "" }}</td>
+                    <td>{{ r.label }}{% if r.bill_reference %} <span class="status-text">{{ r.bill_reference }}</span>{% endif %}</td>
+                    <td>{{ r.reference }}</td>
+                    <td class="amount-cell">{{ "{:,.2f}".format(r.amount) }}</td>
+                    <td class="amount-cell">{{ "{:,.2f}".format(r.balance) if r.balance is not none else "" }}</td>
+                    <td>{% if r.entry_id %}
+                        <form method="post" action="/admin/channel-balances/{{ c.code }}/entries/{{ r.entry_id }}/delete" class="inline-action"
+                              onsubmit="return confirm('Remove this entry?')"><button type="submit" class="btn btn-secondary btn-small">Remove</button></form>
+                    {% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="status-text">Bills count when their payment reference is entered with this channel; bills paid in parts count each payment. Each one takes the amount plus the fee.</p>
+    {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

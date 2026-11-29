@@ -64,7 +64,7 @@
                 {% endfor %}
             </tbody>
         </table>
-        {% if s.bill_cash_cents %}<p class="muted small">Cash into the drawer: {{ s.bill_cash_cents | peso }} (each bill to the whole peso).</p>{% endif %}
+        {% if s.bill_cash_cents %}<p class="muted small">Cash into the drawer: {{ s.bill_cash_cents | peso }} (each bill to the whole peso; the rounding of each sale's whole total is in End of day).</p>{% endif %}
     </section>
 
     <section class="panel">
@@ -90,7 +90,7 @@
             </tbody>
             {% if s.bills_settled %}<tfoot><tr><th>Total paid to billers</th><th></th><th class="num">{{ s.bills_settled_cents | peso }}</th></tr></tfoot>{% endif %}
         </table>
-        <p class="muted small">Bills count on their transaction date; payments to billers count on the day they were paid (bill amount and late charge, without the service charge).</p>
+        <p class="muted small">Bills count on their transaction date; payments to billers count on the day they were paid (the bill amount plus the system charge for the channel; the service and late charges stay with the shop).</p>
     </section>
 
     <section class="panel">

@@ -101,7 +101,7 @@
         <input type="file" name="file" accept=".csv" required>
         <button type="submit" class="btn btn-secondary">Import Biller Rules CSV</button>
         <button type="button" class="btn btn-primary" id="openBillerRuleFormBtn">Add Rule</button>
-        <span class="status-text">Headers: BILLER, SERVICE_CHARGE, CASH, GCASH, MAYA, BAYAD, BPI CREDIT CARD, BPI, LATE_CHARGE, ACCOUNT_DIGITS, IS_ACTIVE (optional: LATE_CHARGE_RATE, % of the bill; CATEGORY, e.g. WATER)</span>
+        <span class="status-text">Headers: BILLER, SERVICE_CHARGE, CASH, GCASH, MAYA, BAYAD (the rebate), BPI CREDIT CARD, BPI, LATE_CHARGE, ACCOUNT_DIGITS, IS_ACTIVE (optional: BAYAD_FEE, added to the bill when paying by Bayad; LATE_CHARGE_RATE, % of the bill; CATEGORY, e.g. WATER)</span>
     </form>
 
     <div id="billerRulesTableWrap" class="is-hidden">
@@ -115,7 +115,8 @@
                         <th class="amount-cell">Cash</th>
                         <th class="amount-cell">GCash</th>
                         <th class="amount-cell">Maya</th>
-                        <th class="amount-cell">Bayad</th>
+                        <th class="amount-cell">Bayad fee</th>
+                        <th class="amount-cell">Bayad rebate</th>
                         <th class="amount-cell">BPI Credit Card</th>
                         <th class="amount-cell">BPI</th>
                         <th class="amount-cell">Late Charge</th>
@@ -133,6 +134,7 @@
                         <td class="amount-cell">{{ "{:,.2f}".format(rule.system_charge_cash) }}</td>
                         <td class="amount-cell">{{ "{:,.2f}".format(rule.system_charge_gcash) }}</td>
                         <td class="amount-cell">{{ "{:,.2f}".format(rule.system_charge_maya) }}</td>
+                        <td class="amount-cell">{{ "{:,.2f}".format(rule.bayad_fee or 0) }}</td>
                         <td class="amount-cell">{{ "{:,.2f}".format(rule.system_charge_bayad) }}</td>
                         <td class="amount-cell">{{ "{:,.2f}".format(rule.system_charge_bpi_cc) }}</td>
                         <td class="amount-cell">{{ "{:,.2f}".format(rule.system_charge_bpi) }}</td>
@@ -149,6 +151,7 @@
                                 data-system-charge-gcash="{{ "{:.2f}".format(rule.system_charge_gcash) }}"
                                 data-system-charge-maya="{{ "{:.2f}".format(rule.system_charge_maya) }}"
                                 data-system-charge-bayad="{{ "{:.2f}".format(rule.system_charge_bayad) }}"
+                                data-bayad-fee="{{ "{:.2f}".format(rule.bayad_fee or 0) }}"
                                 data-system-charge-bpi-cc="{{ "{:.2f}".format(rule.system_charge_bpi_cc) }}"
                                 data-system-charge-bpi="{{ "{:.2f}".format(rule.system_charge_bpi) }}"
                                 data-late-charge="{{ "{:.2f}".format(rule.late_charge) }}"
@@ -168,6 +171,48 @@
             </table>
         </div>
     </div>
+</section>
+
+<section class="panel" id="payment-channels">
+    <div class="panel-head">
+        <h2>Other Payment Channels</h2>
+    </div>
+    <p class="status-text">Channels the shop pays billers through besides Cash, GCash, Maya, Bayad, BPI Credit Card and BPI (e.g. a credit card).
+        Each payment through one costs its fee on top of the amount: a ₱1,000 bill with a ₱10 fee takes ₱1,010 from those funds.
+        They're listed as settlement channels in Bills records and in End of day.
+        <a href="/admin/channel-balances">Balances</a>: set a starting balance and record replenishments to see what's left.</p>
+    <div class="table-scroll">
+        <table class="display users-grid" style="width:100%;">
+            <thead>
+                <tr><th>Code</th><th>Name</th><th class="amount-cell">Fee per payment</th><th>Active</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for c in payment_channels %}
+                <tr>
+                    <td>{{ c.code }}</td>
+                    <td colspan="4">
+                        <form method="post" action="/admin/settings/payment-channels" class="inline-form">
+                            <input type="hidden" name="code" value="{{ c.code }}">
+                            <input type="text" name="name" value="{{ c.name }}" maxlength="60" placeholder="Name" aria-label="Name">
+                            <input type="number" name="fee" value="{{ '%.2f' % c.fee }}" min="0" step="0.01" aria-label="Fee per payment">
+                            <label class="inline-check"><input type="checkbox" name="is_active" value="1" {{ 'checked' if c.is_active }}> Active</label>
+                            <button type="submit" class="btn btn-secondary">Save</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="status-text">None yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <form method="post" action="/admin/settings/payment-channels" class="inline-form" style="margin-top:0.8rem;">
+        <input type="text" name="code" maxlength="32" placeholder="Code, e.g. CC_SHOP" required aria-label="Code">
+        <input type="text" name="name" maxlength="60" placeholder="Name (optional)" aria-label="Name">
+        <input type="number" name="fee" min="0" step="0.01" value="0" aria-label="Fee per payment">
+        <input type="hidden" name="is_active" value="1">
+        <button type="submit" class="btn btn-primary">Add Channel</button>
+    </form>
 </section>
 
 <dialog id="billerRuleDialog" class="app-dialog">
@@ -197,7 +242,10 @@
         <label>System Charge - Maya
             <input type="number" name="system_charge_maya" id="ruleSystemChargeMayaInput" min="0" step="0.01" value="0">
         </label>
-        <label>System Charge - Bayad
+        <label>Bayad Fee (added to the bill when paying by Bayad)
+            <input type="number" name="bayad_fee" id="ruleBayadFeeInput" min="0" step="0.01" value="0">
+        </label>
+        <label>Bayad Rebate (comes back to the shop)
             <input type="number" name="system_charge_bayad" id="ruleSystemChargeBayadInput" min="0" step="0.01" value="{{ '%g' % default_bayad_charge }}">
         </label>
         <label>System Charge - BPI Credit Card
@@ -253,6 +301,7 @@
     const systemChargeGcashInput = document.getElementById("ruleSystemChargeGcashInput");
     const systemChargeMayaInput = document.getElementById("ruleSystemChargeMayaInput");
     const systemChargeBayadInput = document.getElementById("ruleSystemChargeBayadInput");
+    const bayadFeeInput = document.getElementById("ruleBayadFeeInput");
     const systemChargeBpiCcInput = document.getElementById("ruleSystemChargeBpiCcInput");
     const systemChargeBpiInput = document.getElementById("ruleSystemChargeBpiInput");
     const lateChargeInput = document.getElementById("ruleLateChargeInput");
@@ -288,6 +337,7 @@
         systemChargeGcashInput.value = "0";
         systemChargeMayaInput.value = "0";
         systemChargeBayadInput.value = "{{ '%g' % default_bayad_charge }}";
+        bayadFeeInput.value = "0";
         systemChargeBpiCcInput.value = "0";
         systemChargeBpiInput.value = "0";
         lateChargeInput.value = "0";
@@ -324,6 +374,7 @@
             systemChargeGcashInput.value = data.systemChargeGcash || "0";
             systemChargeMayaInput.value = data.systemChargeMaya || "0";
             systemChargeBayadInput.value = data.systemChargeBayad || "0";
+            bayadFeeInput.value = data.bayadFee || "0";
             systemChargeBpiCcInput.value = data.systemChargeBpiCc || "0";
             systemChargeBpiInput.value = data.systemChargeBpi || "0";
             lateChargeInput.value = data.lateCharge || "0";

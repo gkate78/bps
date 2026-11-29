@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 from datetime import date, datetime
 from typing import Literal, Optional
 from urllib.parse import quote_plus
@@ -24,7 +25,15 @@ from app.auth import (
     validate_phone,
     validate_pin_policy,
 )
+from app.controllers.bill_controller import BUILT_IN_CHANNELS, list_payment_channels, payment_channel_codes
 from app.controllers.bill_controller import (
+    check_part_payment,
+    statement_left,
+    add_bill_payment,
+    settle_fully_paid,
+    bill_payments,
+    delete_bill_payment,
+    payments_summary,
     ROUTING_URGENT_WINDOW_DAYS,
     decide_payment_channel,
     get_biller_account_digits,
@@ -193,6 +202,8 @@ class RecordCreate(BaseModel):
     personal: Optional[Literal["paid", "shop"]] = None
     # The late charge printed on an overdue bill, typed by the cashier; replaces the biller rule's.
     late_charge_typed: Optional[float] = Field(default=None, ge=0)
+    # Part payment: the whole statement amount when only bill_amt of it is paid now.
+    statement_amt: Optional[float] = Field(default=None, ge=0)
 
 
 class RecordUpdate(BaseModel):
@@ -216,6 +227,10 @@ class RecordUpdate(BaseModel):
     payment_reference: Optional[str] = None
     payment_method: Optional[str] = None
     payment_channel: Optional[str] = None
+    # Part payment: the whole statement amount (bill_amt is the part paid); 0 or null = not a part payment.
+    statement_amt: Optional[float] = Field(default=None, ge=0)
+    # The owner's own bill (no service or late charge): "paid", "shop" (from shop funds) or "" (a customer's).
+    personal: Optional[Literal["paid", "shop", ""]] = None
 
 
 class RecordResponse(RecordCreate):
@@ -375,6 +390,7 @@ async def admin_records_page(
             "biller_charges": await get_biller_charges(db),
             "biller_late_charges": await get_biller_late_charges(db),
             "biller_account_digits": await get_biller_account_digits(db),
+            "payment_channels": await list_payment_channels(db),
             "current_user": current_user,
         },
     )
@@ -522,7 +538,7 @@ class SmwdApplyItem(BaseModel):
 
 class SmwdApplyIn(BaseModel):
     items: list[SmwdApplyItem] = Field(default_factory=list)
-    channel: Optional[Literal["CASH", "GCASH", "MAYA", "BAYAD", "BPI_CC", "BPI"]] = "CASH"
+    channel: Optional[str] = Field(default="CASH", max_length=32)  # a built-in channel or one from Settings
 
 
 @router.post("/api/records/smwd/preview")
@@ -555,6 +571,7 @@ async def smwd_apply(
     current_user: UserAccount = Depends(require_owner_or_admin),
 ):
     """Put SMWD's references on the chosen bills that are still pending (others are left as they are)."""
+    payload.channel = await _checked_channel(db, payload.channel)
     applied, skipped = [], []
     for item in payload.items:
         record = (await db.execute(select(BillRecord).where(BillRecord.id == item.id))).scalar_one_or_none()
@@ -595,7 +612,7 @@ class SheetRefRow(BaseModel):
 class SheetRefApplyIn(BaseModel):
     items: list[SheetRefItem] = Field(default_factory=list)
     done_rows: list[SheetRefRow] = Field(default_factory=list)
-    channel: Literal["CASH", "GCASH", "MAYA", "BAYAD", "BPI_CC", "BPI"] = "CASH"
+    channel: str = Field(default="CASH", max_length=32)  # a built-in channel or one from Settings
 
 
 def _sheet_refs():
@@ -629,6 +646,7 @@ async def sheet_references_apply(
 ):
     """Put the chosen rows' references on their bills that are still pending, then mark the rows in the sheet."""
     _, sheet_refs = _sheet_refs()
+    payload.channel = await _checked_channel(db, payload.channel) or "CASH"
 
     async def log(record, reference, channel):
         await _log_record_audit(
@@ -924,6 +942,7 @@ async def admin_settings_page(
             "receipt_show_business_tin": bool(profile.receipt_show_business_tin) if profile else False,
             "receipt_show_footer": bool(profile.receipt_show_footer) if profile else True,
             "biller_rules": biller_rules,
+            "payment_channels": await list_payment_channels(db, active_only=False),
             "biller_categories": BILLER_CATEGORIES,
             "error": request.query_params.get("error", "").strip(),
             "success": request.query_params.get("success", "").strip(),
@@ -1061,6 +1080,7 @@ async def upsert_biller_rule(
     system_charge_gcash: float = Form(0),
     system_charge_maya: float = Form(0),
     system_charge_bayad: float = Form(0),
+    bayad_fee: float = Form(0),
     system_charge_bpi_cc: float = Form(0),
     system_charge_bpi: float = Form(0),
     late_charge: float = Form(0),
@@ -1083,6 +1103,7 @@ async def upsert_biller_rule(
         or system_charge_gcash < 0
         or system_charge_maya < 0
         or system_charge_bayad < 0
+        or bayad_fee < 0
         or system_charge_bpi_cc < 0
         or system_charge_bpi < 0
         or late_charge < 0
@@ -1101,6 +1122,7 @@ async def upsert_biller_rule(
             system_charge_gcash=round(float(system_charge_gcash), 2),
             system_charge_maya=round(float(system_charge_maya), 2),
             system_charge_bayad=round(float(system_charge_bayad), 2),
+            bayad_fee=round(float(bayad_fee), 2),
             system_charge_bpi_cc=round(float(system_charge_bpi_cc), 2),
             system_charge_bpi=round(float(system_charge_bpi), 2),
             late_charge=round(float(late_charge), 2),
@@ -1116,6 +1138,7 @@ async def upsert_biller_rule(
         rule.system_charge_gcash = round(float(system_charge_gcash), 2)
         rule.system_charge_maya = round(float(system_charge_maya), 2)
         rule.system_charge_bayad = round(float(system_charge_bayad), 2)
+        rule.bayad_fee = round(float(bayad_fee), 2)
         rule.system_charge_bpi_cc = round(float(system_charge_bpi_cc), 2)
         rule.system_charge_bpi = round(float(system_charge_bpi), 2)
         rule.late_charge = round(float(late_charge), 2)
@@ -1129,6 +1152,150 @@ async def upsert_biller_rule(
     db.add(rule)
     await db.commit()
     return RedirectResponse(url="/admin/settings?success=Biller+rule+saved", status_code=303)
+
+
+async def _checked_channel(db: AsyncSession, value: Optional[str]) -> Optional[str]:
+    """A channel to pay the biller through: built in or active in Settings (None when blank); 400 otherwise."""
+    channel = _normalize_payment_method_input(value)
+    if channel is None:
+        return None
+    if channel not in await payment_channel_codes(db):
+        raise HTTPException(status_code=400, detail=f"{channel} isn't a payment channel (add it in Admin Settings)")
+    return channel
+
+
+CHANNEL_CODE = re.compile(r"^[A-Z][A-Z0-9_]{1,31}$")
+
+
+@router.post("/admin/settings/payment-channels", include_in_schema=False)
+async def save_payment_channel(
+    code: str = Form(...),
+    name: str = Form(""),
+    fee: float = Form(0),
+    is_active: Optional[str] = Form(None),
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    """Add or update a channel the shop pays billers through (e.g. a credit card), with its fee per payment."""
+    from app.models import PaymentChannel
+
+    code = "_".join(str(code or "").strip().upper().replace("-", " ").split())
+    back = "/admin/settings"
+    if not CHANNEL_CODE.match(code):
+        return RedirectResponse(url=f"{back}?error=Channel+code:+letters,+numbers+and+_+(2+to+32),+starting+with+a+letter#payment-channels", status_code=303)
+    if code in BUILT_IN_CHANNELS or _normalize_payment_method_input(code) in BUILT_IN_CHANNELS:
+        return RedirectResponse(url=f"{back}?error={code}+is+already+a+channel#payment-channels", status_code=303)
+    if fee < 0:
+        return RedirectResponse(url=f"{back}?error=The+fee+must+not+be+negative#payment-channels", status_code=303)
+    channel = (await db.execute(select(PaymentChannel).where(PaymentChannel.code == code))).scalar_one_or_none()
+    before = None
+    if channel is None:
+        channel = PaymentChannel(code=code)
+    else:
+        before = {"name": channel.name, "fee": channel.fee, "is_active": channel.is_active}
+    channel.name = " ".join(str(name or "").split())[:60]
+    channel.fee = round(float(fee), 2)
+    channel.is_active = is_active is not None
+    channel.updated_at = datetime.utcnow()
+    db.add(channel)
+    await _log_record_audit(
+        db, action="payment_channel", status="success", current_user=current_user,
+        detail=f"code={code}, before={before}, name={channel.name}, fee={channel.fee:,.2f}, active={channel.is_active}"[:255],
+    )
+    return RedirectResponse(url=f"{back}?success={code}+saved#payment-channels", status_code=303)
+
+
+# ---------- Balances of the other payment channels (e.g. credit cards) ----------
+def _balances_back(code: str, *, error: str = "", success: str = "") -> RedirectResponse:
+    query = f"error={quote_plus(error)}" if error else f"success={quote_plus(success)}"
+    return RedirectResponse(url=f"/admin/channel-balances?{query}#{quote_plus(code)}", status_code=303)
+
+
+@router.get("/admin/channel-balances", response_class=HTMLResponse, include_in_schema=False)
+async def channel_balances_page(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    from app.controllers import channel_balance_controller as cb
+
+    return templates.TemplateResponse(
+        "channel_balances.html",
+        {
+            "request": request,
+            "current_user": current_user,
+            "balances": await cb.balances(db),
+            "today": date.today().isoformat(),
+            "error": request.query_params.get("error", "").strip(),
+            "success": request.query_params.get("success", "").strip(),
+        },
+    )
+
+
+@router.post("/admin/channel-balances/{code}/starting", include_in_schema=False)
+async def set_channel_starting_balance(
+    code: str,
+    amount: float = Form(...),
+    as_of: Optional[date] = Form(None),
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    from app.controllers import channel_balance_controller as cb
+
+    channel = await cb.get_channel(db, code)
+    before = (channel.starting_balance, channel.balance_since)
+    try:
+        cb.set_starting(channel, amount, as_of)
+    except HTTPException as exc:
+        return _balances_back(channel.code, error=str(exc.detail))
+    db.add(channel)
+    await _log_record_audit(db, action="channel_starting", status="success", current_user=current_user,
+                            detail=f"code={channel.code}, before={before}, starting={channel.starting_balance:,.2f}, "
+                                   f"since={channel.balance_since:%Y-%m-%d}"[:255])
+    return _balances_back(channel.code, success=f"{channel.code} starting balance saved")
+
+
+@router.post("/admin/channel-balances/{code}/entries", include_in_schema=False)
+async def add_channel_entry(
+    code: str,
+    kind: str = Form("replenish"),
+    amount: float = Form(...),
+    on: Optional[date] = Form(None),
+    note: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    from app.controllers import channel_balance_controller as cb
+
+    channel = await cb.get_channel(db, code)
+    try:
+        entry = cb.add_entry(db, channel, kind, amount, on, note, current_user.id)
+    except HTTPException as exc:
+        return _balances_back(channel.code, error=str(exc.detail))
+    await db.flush()
+    await _log_record_audit(db, action="channel_" + entry.kind, status="success", current_user=current_user,
+                            detail=f"code={channel.code}, amount={entry.amount:,.2f}, at={entry.entry_at:%Y-%m-%d}, note={entry.note or '-'}"[:255])
+    return _balances_back(channel.code, success=f"{channel.code}: ₱{entry.amount:,.2f} saved")
+
+
+@router.post("/admin/channel-balances/{code}/entries/{entry_id}/delete", include_in_schema=False)
+async def delete_channel_entry(
+    code: str,
+    entry_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    from app.controllers import channel_balance_controller as cb
+    from app.models import PaymentChannelEntry
+
+    channel = await cb.get_channel(db, code)
+    entry = await db.get(PaymentChannelEntry, entry_id)
+    if not entry or entry.channel_id != channel.id:
+        return _balances_back(channel.code, error="Entry not found")
+    detail = f"code={channel.code}, kind={entry.kind}, amount={entry.amount:,.2f}, at={entry.entry_at:%Y-%m-%d}"
+    await db.delete(entry)
+    await _log_record_audit(db, action="channel_entry_delete", status="success", current_user=current_user, detail=detail[:255])
+    return _balances_back(channel.code, success="Entry removed")
 
 
 @router.post("/api/biller-rules", status_code=201)
@@ -1229,6 +1396,12 @@ async def import_biller_rules_csv(
         system_charge_gcash = _parse_float(row.get("GCASH"))
         system_charge_maya = _parse_float(row.get("MAYA"))
         system_charge_bayad = _parse_float(row.get("BAYAD"))
+        # Optional column; when absent, existing rules keep their Bayad fee.
+        raw_fee = str(row.get("BAYAD_FEE") or "").strip()
+        bayad_fee = _parse_float(raw_fee) if raw_fee else None
+        if raw_fee and (bayad_fee is None or bayad_fee < 0):
+            skipped += 1
+            continue
         system_charge_bpi_cc = _parse_float(row.get("BPI CREDIT CARD") or row.get("BPI_CC"))
         system_charge_bpi = _parse_float(row.get("BPI"))
         late_charge = _parse_float(row.get("LATE_CHARGE"))
@@ -1283,6 +1456,7 @@ async def import_biller_rules_csv(
                 system_charge_gcash=system_charge_gcash,
                 system_charge_maya=system_charge_maya,
                 system_charge_bayad=system_charge_bayad,
+                bayad_fee=bayad_fee or 0,
                 system_charge_bpi_cc=system_charge_bpi_cc,
                 system_charge_bpi=system_charge_bpi,
                 late_charge=late_charge,
@@ -1299,6 +1473,8 @@ async def import_biller_rules_csv(
             rule.system_charge_gcash = system_charge_gcash
             rule.system_charge_maya = system_charge_maya
             rule.system_charge_bayad = system_charge_bayad
+            if bayad_fee is not None:
+                rule.bayad_fee = bayad_fee
             rule.system_charge_bpi_cc = system_charge_bpi_cc
             rule.system_charge_bpi = system_charge_bpi
             rule.late_charge = late_charge
@@ -1710,6 +1886,7 @@ async def _receipts_response(
             "business_profile": business_profile,
             "receipt_settings": _build_receipt_settings(business_profile),
             "payment": payment,
+            "statement_left": await statement_left(db, records),
         },
     )
 
@@ -1744,6 +1921,14 @@ async def prepare_new_record(db: AsyncSession, payload: RecordCreate, current_us
     account_error = await check_account_for_biller(db, payload.account, payload.biller)
     if account_error:
         raise HTTPException(status_code=400, detail=account_error)
+    if payload.statement_amt:
+        if payload.statement_amt <= payload.bill_amt:
+            raise HTTPException(status_code=400, detail="The whole statement must be more than the amount paid now")
+        error = await check_part_payment(db, payload.biller, payload.account, payload.statement_amt, payload.bill_amt)
+        if error:
+            raise HTTPException(status_code=400, detail=error)
+    else:
+        payload.statement_amt = None
 
     initial_payload = payload.model_dump()
     if initial_payload.get("late_charge") in (None, 0) and initial_payload.get("amt2") is not None:
@@ -1869,6 +2054,13 @@ async def update_record_endpoint(
         account_error = await check_account_for_biller(db, new_account, new_biller)
         if account_error:
             raise HTTPException(status_code=400, detail=account_error)
+    if updates.get("statement_amt"):
+        bill_amt = float(updates.get("bill_amt", current.bill_amt) or 0)
+        if updates["statement_amt"] <= bill_amt:
+            raise HTTPException(status_code=400, detail="The whole statement must be more than the amount paid now")
+        error = await check_part_payment(db, new_biller, new_account, updates["statement_amt"], bill_amt, exclude_id=record_id)
+        if error:
+            raise HTTPException(status_code=400, detail=error)
     updates["processed_by_user_id"] = current_user.id
 
     record = await update_record(db, record_id, updates)
@@ -1893,6 +2085,72 @@ async def update_record_endpoint(
         ),
     )
     return record
+
+
+class BillPaymentIn(BaseModel):
+    """A payment to the biller on a bill paid a part at a time."""
+
+    amount: float = Field(gt=0)
+    paid_on: Optional[date] = None
+    reference: Optional[str] = Field(default=None, max_length=120)
+    channel: Optional[str] = Field(default=None, max_length=32)
+
+
+@router.get("/api/records/{record_id}/payments")
+async def list_bill_payments_endpoint(
+    record_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    """The bill's payments to the biller, what the biller is owed and the balance."""
+    record = await get_record(db, record_id)
+    if await settle_fully_paid(db, [record_id]):
+        await db.commit()
+    return {**payments_summary(record, await bill_payments(db, record_id)), "payment_reference": record.payment_reference or "",
+            "payment_channel": record.payment_channel or ""}
+
+
+@router.post("/api/records/{record_id}/payments")
+async def add_bill_payment_endpoint(
+    record_id: int,
+    payload: BillPaymentIn,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    """Pay part of the bill to the biller: the balance goes down; the bill stays Pending until it's all paid."""
+    record = await get_record(db, record_id)
+    old_reference = record.payment_reference
+    summary = await add_bill_payment(
+        db, record, amount=payload.amount, paid_on=payload.paid_on, reference=payload.reference,
+        channel=await _checked_channel(db, payload.channel), user_id=current_user.id,
+    )
+    await db.commit()
+    await _log_record_audit(
+        db, action="biller_payment", status="success", current_user=current_user, channel="web", record_id=record_id,
+        detail=(f"reference={record.reference or '-'}, paid={payload.amount:,.2f}, balance={summary['balance']:,.2f}"
+                + (f", old payment_reference={old_reference}" if old_reference and old_reference != record.payment_reference else "")),
+    )
+    return {**summary, "payment_reference": record.payment_reference or "",
+            "payment_channel": record.payment_channel or ""}
+
+
+@router.delete("/api/records/{record_id}/payments/{payment_id}")
+async def delete_bill_payment_endpoint(
+    record_id: int,
+    payment_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    """Remove a payment entered by mistake."""
+    record = await get_record(db, record_id)
+    summary = await delete_bill_payment(db, record, payment_id)
+    await db.commit()
+    await _log_record_audit(
+        db, action="biller_payment_delete", status="success", current_user=current_user, channel="web",
+        record_id=record_id, detail=f"reference={record.reference or '-'}, payment_id={payment_id}",
+    )
+    return {**summary, "payment_reference": record.payment_reference or "",
+            "payment_channel": record.payment_channel or ""}
 
 
 @router.delete("/api/records/{record_id}", status_code=204)

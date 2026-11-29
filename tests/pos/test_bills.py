@@ -141,7 +141,7 @@ def test_bill_quote(shop):
     client = shop.client
     q = client.get("/pos/api/quote/bill?biller=meralco&amount=1000&due_date=" + (TODAY - timedelta(days=1)).isoformat()).json()
     assert q == {"needs_rule": False, "biller": "MERALCO", "bill_cents": 100_000, "late_charge_cents": 5_000,
-                 "rule_late_charge_cents": 5_000, "charge_cents": 1_500, "total_cents": 106_500}
+                 "rule_late_charge_cents": 5_000, "charge_cents": 1_500, "total_cents": 106_500, "part": None}
     assert client.get("/pos/api/quote/bill?biller=MERALCO&amount=1000&personal=true").json()["charge_cents"] == 0
     assert client.get("/pos/api/quote/bill?biller=NEW&amount=1000").json() == {"needs_rule": True, "biller": "NEW"}
     r = client.get("/pos/api/quote/bill?biller=MERALCO&account=12AB&amount=1000")
@@ -242,3 +242,86 @@ def test_bills_in_the_register_summary(shop):
 
     page = client.get("/pos/summary").text
     assert "Bills payment" in page and "Bills by biller" in page and "PLDT" in page and "Paid to billers" in page
+
+
+def test_bills_tab_part_cash_part_gcash(shop):
+    """The Bills payment tab can take part of a cash payment by GCash/Maya, like the shop sale."""
+    from pos.models import PosSale
+
+    rules(shop)
+    client = shop.client
+    gcash = 1
+    bills_in = [bill(), bill(biller="PLDT", account="2222222222", amount="500")]  # ₱1,015 + ₱515 = ₱1,530
+
+    def post(**body):
+        return client.post("/pos/api/bills", json={"bills": bills_in, "split_wallet_id": gcash, "split_reference": "GC 800", **body})
+
+    assert post(split_amount="500.50", cash="2000").json()["detail"].endswith("(the rest is collected in cash)")
+    r = post(split_amount="2000", cash="0")
+    assert r.status_code == 400 and "more than the total (₱1,530.00)" in r.json()["detail"]
+    r = post(split_amount="1000", cash="500")
+    assert r.status_code == 400 and "less than the rest (₱530.00)" in r.json()["detail"]
+    r = post(split_amount="1000", cash="600", split_reference="")
+    assert r.status_code == 400 and "reference no." in r.json()["detail"]
+    r = client.post("/pos/api/bills", json={"bills": bills_in, "payment_method": "GCASH", "reference": "GC 801",
+                                            "split_wallet_id": gcash, "split_amount": "100", "split_reference": "GC 802"})
+    assert r.status_code == 400 and "Only a cash payment" in r.json()["detail"]
+
+    r = post(split_amount="1000", cash="600")
+    assert r.status_code == 200, r.text
+    assert (r.json()["change_cents"], r.json()["split_cents"]) == (7_000, 100_000)
+    with Session(shop.engine) as session:
+        sale = session.exec(select(PosSale)).one()
+        assert (sale.payment_method, sale.split_wallet_name, sale.split_cents, sale.cash_cents) == ("cash", "GCASH", 100_000, 60_000)
+        assert {b.payment_method for b in saved(shop)} == {"CASH"}
+    receipt = client.get(f"/pos/receipt/sale/{sale.id}").text
+    assert "PAID VIA GCASH" in receipt and "REF GC 800" in receipt
+    assert client.get("/pos/api/wallet-txns/claimed?reference=gc800").json()["claimed"]
+
+    # End of day expects only the cash part in the drawer: ₱1,530 − ₱1,000 sent by GCash.
+    today = date.today().isoformat()
+    r = client.post(f"/pos/api/eod/{today}", json={"opening_cash": "0", "counted_cash": "530",
+                                                   "wallets": [{"wallet_id": gcash, "opening": "0"}]})
+    assert r.json() == {"expected_cash_cents": 53_000, "difference_cents": 0}
+
+
+def test_cash_is_rounded_on_the_whole_total(shop):
+    """₱1,938.46 + ₱843.16 = ₱2,781.62 → ₱2,782 (not ₱1,938 + ₱843 = ₱2,781); ₱3,000 gets ₱218 change."""
+    from pos.models import PosSale
+
+    rules(shop)
+    client = shop.client
+    two = [bill(amount="1923.46"), bill(biller="PLDT", account="2222222222", amount="828.16")]
+    r = client.post("/pos/api/bills", json={"bills": two, "cash": "2781"})
+    assert r.status_code == 400 and "less than the total (₱2,782.00)" in r.json()["detail"]
+    r = client.post("/pos/api/bills", json={"bills": two, "cash": "3000"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["due_cents"], r.json()["change_cents"]) == (278_200, 21_800)
+    with Session(shop.engine) as session:
+        assert session.exec(select(PosSale)).one().rounding_cents == 100
+    assert sum(round(b.cash * 100) for b in saved(shop)) == 300_000  # the bills add up to what was handed over
+
+    # End of day expects ₱2,782 in the drawer.
+    today = date.today().isoformat()
+    r = client.post(f"/pos/api/eod/{today}", json={"opening_cash": "0", "counted_cash": "2782", "wallets": []})
+    assert r.json() == {"expected_cash_cents": 278_200, "difference_cents": 0}
+
+    # The same bills in the shop sale.
+    lines = [{"kind": "bill", "bill": bill(account="3333333333", amount="1923.46")},
+             {"kind": "bill", "bill": bill(biller="PLDT", account="4444444444", amount="828.16")}]
+    r = client.post("/pos/api/sales", json={"lines": lines, "cash": "3000"})
+    assert r.status_code == 200, r.text
+    assert r.json()["change_cents"] == 21_800
+
+
+def test_rounding_down_on_the_total_with_exact_cash(shop):
+    """₱1,000.60 + ₱1,000.60 = ₱2,001.20 → ₱2,001 (each on its own would be ₱1,001 + ₱1,001 = ₱2,002)."""
+    rules(shop)
+    client = shop.client
+    two = [bill(amount="985.60"), bill(biller="PLDT", account="2222222222", amount="985.60")]
+    r = client.post("/pos/api/bills", json={"bills": two, "cash": "2001"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["due_cents"], r.json()["change_cents"]) == (200_100, 0)
+    today = date.today().isoformat()
+    r = client.post(f"/pos/api/eod/{today}", json={"opening_cash": "0", "counted_cash": "2001", "wallets": []})
+    assert r.json() == {"expected_cash_cents": 200_100, "difference_cents": 0}

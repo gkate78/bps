@@ -39,10 +39,19 @@ def clean(value) -> str:
     return " ".join(str(value or "").split())
 
 
-def channel_for(value) -> Optional[str]:
-    """'' for blank, the BPS channel, or None when it isn't one BPS knows."""
+def channel_for(value, others: frozenset = frozenset()) -> Optional[str]:
+    """'' for blank, the BPS channel, or None when it isn't one BPS knows (others: the channels from Settings)."""
     typed = clean(value).upper()
-    return "" if not typed else CHANNELS.get(typed)
+    if not typed:
+        return ""
+    code = "_".join(typed.replace("-", " ").split())
+    return CHANNELS.get(typed) or (code if code in others else None)
+
+
+async def _other_channels(db: AsyncSession) -> frozenset:
+    from app.controllers.bill_controller import list_payment_channels
+
+    return frozenset(c.code for c in await list_payment_channels(db))
 
 
 async def _connection(db: AsyncSession) -> tuple[str, str]:
@@ -110,10 +119,11 @@ async def preview(db: AsyncSession, rows: list[dict]) -> list[dict]:
         return counts
 
     bps_counts, ref_counts = count("bps_reference"), count("payment_reference")
+    others = await _other_channels(db)
     items = []
     for r in rows:
         bill = bills.get(r["bps_reference"])
-        channel = channel_for(r.get("channel"))
+        channel = channel_for(r.get("channel"), others)
         item = {
             "row": int(r.get("row") or 0), "bps_reference": r["bps_reference"], "payment_reference": r["payment_reference"],
             "channel_typed": clean(r.get("channel")), "channel": channel or "",
@@ -158,12 +168,13 @@ async def apply(db: AsyncSession, items: list[dict], default_channel: str, done_
     from app.controllers.bill_controller import _stamp_settled
 
     bills = await _bills_by_reference(db, sorted({clean(i["bps_reference"]).upper() for i in items}))
+    others = await _other_channels(db)
     applied, skipped, marks = [], 0, []
     today = date.today().strftime("%m/%d/%Y")
     for item in items:
         bill = bills.get(clean(item["bps_reference"]).upper())
         reference = clean(item["payment_reference"])
-        channel = channel_for(item.get("channel"))
+        channel = channel_for(item.get("channel"), others)
         if not bill or not reference or len(reference) > MAX_REFERENCE or channel is None:
             skipped += 1
             continue

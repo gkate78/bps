@@ -13,7 +13,9 @@ class BillerRule(SQLModel, table=True):
     system_charge_cash: float = Field(default=0, nullable=False)
     system_charge_gcash: float = Field(default=0, nullable=False)
     system_charge_maya: float = Field(default=0, nullable=False)
+    # Bayad: system_charge_bayad is the rebate that comes back to the shop; bayad_fee is added to the bill when paying.
     system_charge_bayad: float = Field(default=0, nullable=False)
+    bayad_fee: float = Field(default=0, nullable=False)
     system_charge_bpi_cc: float = Field(default=0, nullable=False)
     system_charge_bpi: float = Field(default=0, nullable=False)
     late_charge: float = Field(default=0, nullable=False)

@@ -32,6 +32,9 @@ class PosSale(SQLModel, table=True):
     split_wallet_name: Optional[str] = Field(default=None, max_length=60)
     split_reference: Optional[str] = Field(default=None, max_length=60)
     split_cents: int = Field(default=0, nullable=False)
+    # Cash is collected on the whole total rounded to the peso, not each part (the sale, each bill) on its own:
+    # the difference, so End of day and Summary (which round each part) add up to what was collected.
+    rounding_cents: int = Field(default=0, nullable=False)
     # Paid at checkout: the total for a regular sale, the down payment for a job order.
     checkout_paid_cents: int = Field(default=0, nullable=False)
     # Paid so far (checkout + balance payments); balance = total - amount_paid.

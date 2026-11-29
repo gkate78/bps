@@ -475,7 +475,7 @@
     window.addEventListener("pos:bill-ready", (event) => {
         const { bill, index } = event.detail;
         const amount = toCents(bill.amount);
-        const twice = cart.findIndex((l, i) => i !== index && l.kind === "bill" && l.bill.account === bill.account && toCents(l.bill.bill_amt) === amount);
+        const twice = bill.statement_amt ? -1 : cart.findIndex((l, i) => i !== index && l.kind === "bill" && !l.bill.statement_amt && l.bill.account === bill.account && toCents(l.bill.bill_amt) === amount);
         if (twice >= 0) {
             event.preventDefault();
             return say(`Duplicate: account ${bill.account} for ${peso(amount)} is already in the sale`, "error");
@@ -491,6 +491,7 @@
                 cp_number: bill.cp_number,
                 due_date: bill.due_date,
                 bill_amt: bill.amount,
+                statement_amt: bill.statement_amt || null,
                 payment_reference: bill.payment_reference,
                 late_charge: bill.late_charge,
             },
@@ -701,7 +702,8 @@
     function cashToCollect() {
         if (isJob()) return cashDue(dueNow());
         const sum = (kinds, f) => cart.filter((l) => kinds.includes(l.kind)).reduce((total, l) => total + f(l), 0);
-        return cashDue(sum(["service", "load"], lineTotal)) + sum(["bill"], (l) => cashDue(l.total_cents)) + sum(["cash_in", "cash_out"], (l) => l.total_cents);
+        // The whole total is rounded to the peso once (₱1,938.46 + ₱843.16 = ₱2,781.62 → ₱2,782), not each part.
+        return cashDue(sum(["service", "load"], lineTotal) + sum(["bill"], (l) => l.total_cents) + sum(["cash_in", "cash_out"], (l) => l.total_cents));
     }
 
     // Split payment: part sent to the shop's GCash/Maya (whole pesos), the rest in cash.

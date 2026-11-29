@@ -1273,3 +1273,21 @@ table tbody td {
     padding: 0.3rem 0.6rem;
     font-size: 0.85rem;
 }
+
+/* Owner's bill checkbox in the edit form: the box and its words on one line. */
+.form-grid .inline-check { display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; font-weight: 400; }
+.form-grid .inline-check input { width: auto; margin: 0; }
+
+/* Payments to the biller (a bill paid a part at a time) in the edit form. */
+.biller-payments { margin-top: 1rem; padding: 0.9rem; border: 1px solid var(--border, #d8dee8); border-radius: 10px; }
+.biller-payments h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+.biller-payments-table { width: 100%; border-collapse: collapse; margin: 0.5rem 0 0.8rem; font-size: 0.88rem; }
+.biller-payments-table th, .biller-payments-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border, #e3e7ee); text-align: left; }
+.biller-payments-table .align-right { text-align: right; }
+
+/* Channel balances (cards and other payment channels) */
+.channel-balance-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.6rem; margin: 0.5rem 0 0.9rem; }
+.channel-balance-summary > div { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.55rem 0.7rem; border: 1px solid var(--border, #d9dee5); border-radius: 8px; }
+.channel-balance-summary strong { font-size: 1.15rem; }
+.channel-balance-summary .short strong { color: var(--danger, #b42318); }
+.inline-forms { display: flex; flex-direction: column; gap: 0.6rem; }
