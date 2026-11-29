@@ -22,16 +22,17 @@ SCRIPT_PATH = Path(__file__).resolve().parent.parent / "gsheets" / "backup_scrip
 URL_PREFIX = "https://script.google.com/macros/s/"
 TIMEOUT_SECONDS = 120
 
-BILL_AMOUNTS = {"bill_amt", "late_charge", "charge", "total", "cash", "change_amt"}
+BILL_AMOUNTS: set[str] = set()  # bills' money columns end in _cents now (app/money.py), so they're converted below
 
 # (tab, SQL). Amount columns ending in _cents are sent in pesos without the suffix.
 TABLES = (
     (
         "BILLS",
-        "SELECT id, txn_datetime, txn_date, account, biller, customer_name, cp_number, bill_amt,"
-        " COALESCE(amt2, late_charge) AS late_charge, charge, total, cash, change_amt, due_date, notes, reference,"
-        " confirmation_reference, payment_method, payment_channel, payment_reference, settled_at, processed_by_user_id,"
-        " created_by_user_id, amount_review, personal, statement_amt, created_at, updated_at FROM bill_records ORDER BY id",
+        "SELECT id, txn_datetime, txn_date, account, biller, customer_name, cp_number, bill_amt_cents,"
+        " COALESCE(amt2_cents, late_charge_cents) AS late_charge_cents, charge_cents, total_cents, cash_cents,"
+        " change_amt_cents, due_date, notes, reference, confirmation_reference, payment_method, payment_channel,"
+        " payment_reference, settled_at, biller_payout_cents, processed_by_user_id, created_by_user_id, amount_review,"
+        " personal, statement_amt_cents, created_at, updated_at FROM bill_records ORDER BY id",
     ),
     ("BILL PAYMENTS TO BILLER", "SELECT * FROM bill_payments ORDER BY id"),
     ("CUSTOMERS", "SELECT * FROM customer_accounts ORDER BY id"),
@@ -51,7 +52,7 @@ TABLES = (
 
 # Pending bills for the PAYMENT REFERENCES tab, oldest first (the sheet keeps what was typed beside them).
 PENDING_SQL = (
-    "SELECT txn_datetime, account, biller, bill_amt, due_date, reference FROM bill_records"
+    "SELECT txn_datetime, account, biller, bill_amt_cents, due_date, reference FROM bill_records"
     " WHERE TRIM(COALESCE(payment_reference, '')) = '' ORDER BY txn_datetime, id"
 )
 
@@ -132,7 +133,7 @@ async def collect_pending() -> list[list]:
     async with bps_db.AsyncSessionLocal() as db:
         rows = (await db.execute(text(PENDING_SQL))).fetchall()
     return [
-        [_when(txn, "%m/%d/%Y %I:%M %p"), account or "", biller or "", round(float(amount or 0), 2),
+        [_when(txn, "%m/%d/%Y %I:%M %p"), account or "", biller or "", round((amount or 0) / 100, 2),
          _when(due, "%m/%d/%Y"), reference or ""]
         for txn, account, biller, amount, due, reference in rows
     ]

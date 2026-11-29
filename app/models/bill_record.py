@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from typing import Optional
 
+from app.money import money_column
 from sqlmodel import Field, SQLModel
 
 
@@ -15,14 +16,14 @@ class BillRecord(SQLModel, table=True):
     customer_name: str = Field(max_length=160, index=True)
     cp_number: str = Field(max_length=32)
 
-    bill_amt: float = Field(default=0)
+    bill_amt: float = Field(default=0, sa_column=money_column("bill_amt"))
     # Legacy storage column kept for backward DB compatibility.
-    amt2: float = Field(default=0)
-    late_charge: float = Field(default=0)
-    charge: float = Field(default=0)
-    total: float = Field(default=0)
-    cash: float = Field(default=0)
-    change_amt: float = Field(default=0)
+    amt2: float = Field(default=0, sa_column=money_column("amt2"))
+    late_charge: float = Field(default=0, sa_column=money_column("late_charge"))
+    charge: float = Field(default=0, sa_column=money_column("charge"))
+    total: float = Field(default=0, sa_column=money_column("total"))
+    cash: float = Field(default=0, sa_column=money_column("cash"))
+    change_amt: float = Field(default=0, sa_column=money_column("change_amt"))
 
     due_date: Optional[date] = Field(default=None, index=True)
     notes: Optional[str] = Field(default=None, max_length=500)
@@ -45,7 +46,10 @@ class BillRecord(SQLModel, table=True):
     # Part payment: the whole amount on the customer's statement (e.g. a credit card bill), when only
     # part of it (bill_amt) is paid to the biller now. The payments with the same biller, account and
     # statement amount add up to what's been paid on it; the rest is still left to pay.
-    statement_amt: Optional[float] = Field(default=None)
+    statement_amt: Optional[float] = Field(default=None, sa_column=money_column("statement_amt", nullable=True, default=None))
+    # What left the drawer, wallet or card when the bill was paid to the biller (bill amount + the channel's charge),
+    # fixed at that time so a later change to a fee or rule doesn't rewrite past days (app/payouts.py).
+    biller_payout: Optional[float] = Field(default=None, sa_column=money_column("biller_payout", nullable=True, default=None))
 
     created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
     updated_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)

@@ -21,6 +21,7 @@ from app.controllers.bill_controller import (  # noqa: E402
     _parse_date,
     _parse_float,
 )
+from app.money import to_cents  # noqa: E402
 
 FILE_AMOUNT_COLUMNS = (
     ("late_charge", ("LATE_CHARGE", "LATE CHARGE", "AMT2")),
@@ -45,15 +46,21 @@ def main() -> None:
         print("Start the app once first so the database gets the amount_review column.")
         return
 
-    rules = cur.execute("SELECT biller, service_charge, late_charge FROM biller_rules WHERE is_active = 1").fetchall()
+    # Money is stored in whole centavos (app/money.py): read as pesos, written back as centavos.
+    rules = cur.execute(
+        "SELECT biller, service_charge_cents / 100.0 AS service_charge, late_charge_cents / 100.0 AS late_charge"
+        " FROM biller_rules WHERE is_active = 1"
+    ).fetchall()
     charge_map = {str(r["biller"]).strip().upper(): round(float(r["service_charge"] or 0), 2) for r in rules}
     late_map = {str(r["biller"]).strip().upper(): round(float(r["late_charge"] or 0), 2) for r in rules}
 
     records = {
         r["reference"]: r
         for r in cur.execute(
-            "SELECT id, reference, txn_date, biller, bill_amt, cash, due_date, late_charge, charge, total, change_amt, "
-            "amount_review FROM bill_records WHERE reference IS NOT NULL"
+            "SELECT id, reference, txn_date, biller, bill_amt_cents / 100.0 AS bill_amt, cash_cents / 100.0 AS cash,"
+            " due_date, late_charge_cents / 100.0 AS late_charge, charge_cents / 100.0 AS charge,"
+            " total_cents / 100.0 AS total, change_amt_cents / 100.0 AS change_amt, amount_review"
+            " FROM bill_records WHERE reference IS NOT NULL"
         )
     }
 
@@ -100,7 +107,8 @@ def main() -> None:
             stats["already matches file"] += 1
             continue
         stats["amounts restored from file" if new_values != old_values else "review note added"] += 1
-        updates.append((*new_values, payload["late_charge"], review_json, record["id"]))
+        cents = tuple(to_cents(v) for v in (*new_values, payload["late_charge"]))
+        updates.append((*cents, review_json, record["id"]))
 
     for label, count in sorted(stats.items()):
         print(f"  {label}: {count}")
@@ -109,7 +117,8 @@ def main() -> None:
         print("Dry run only. Re-run with --apply to save.")
         return
     cur.executemany(
-        "UPDATE bill_records SET late_charge = ?, charge = ?, total = ?, change_amt = ?, amt2 = ?, amount_review = ? "
+        "UPDATE bill_records SET late_charge_cents = ?, charge_cents = ?, total_cents = ?, change_amt_cents = ?,"
+        " amt2_cents = ?, amount_review = ? "
         "WHERE id = ?",
         updates,
     )

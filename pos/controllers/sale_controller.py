@@ -1223,13 +1223,19 @@ async def add_bills(db: AsyncSession, out: DaySummary, start: date, end: date, w
         ).scalars().all()
         if b.id not in in_parts
     ]
-    payouts = [(bill.payment_channel, biller_payout(bill.biller, bill.payment_channel, bill.bill_amt, system_maps)) for bill in settled]
+    # What left was fixed when it was paid (app/payouts.py); worked out from today's rules only for old rows.
+    payouts = [
+        (bill.payment_channel, bill.biller_payout if bill.biller_payout is not None
+         else biller_payout(bill.biller, bill.payment_channel, bill.bill_amt, system_maps))
+        for bill in settled
+    ]
     parts = (await db.execute(select(BillPayment).where(BillPayment.paid_at >= lo, BillPayment.paid_at < hi))).scalars().all()
     if parts:
         billers = dict((await db.execute(
             select(BillRecord.id, BillRecord.biller).where(BillRecord.id.in_({p.record_id for p in parts}))
         )).all())
-        payouts += [(p.channel, biller_payout(billers.get(p.record_id), p.channel, p.amount, system_maps)) for p in parts]
+        payouts += [(p.channel, p.payout if p.payout is not None
+                     else biller_payout(billers.get(p.record_id), p.channel, p.amount, system_maps)) for p in parts]
     for payment_channel, amount in payouts:
         to_biller = _bill_cents(amount)
         channel = str(payment_channel or "").strip().upper() or "NOT SET"

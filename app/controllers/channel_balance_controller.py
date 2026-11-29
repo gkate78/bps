@@ -17,6 +17,11 @@ def _fee(channel: PaymentChannel) -> float:
     return round(float(channel.fee or 0), 2)
 
 
+def _paid(payout: Optional[float], amount, channel: PaymentChannel) -> float:
+    """What the payment took from the channel: fixed when it was made, or amount + today's fee for old rows."""
+    return round(float(payout), 2) if payout is not None else round(float(amount or 0) + _fee(channel), 2)
+
+
 async def movements(db: AsyncSession, channel: PaymentChannel) -> list[dict]:
     """Everything that changed the channel's funds since its starting balance, oldest first (amounts in pesos, signed)."""
     since = channel.balance_since or datetime.min
@@ -30,7 +35,7 @@ async def movements(db: AsyncSession, channel: PaymentChannel) -> list[dict]:
             continue  # counted by its payments below
         rows.append({"at": b.settled_at, "kind": "bill", "label": f"{b.biller} {b.account or ''}".strip(),
                      "reference": b.payment_reference or "", "bill_reference": b.reference or "", "record_id": b.id,
-                     "amount": -round(float(b.bill_amt or 0) + _fee(channel), 2)})
+                     "amount": -_paid(b.biller_payout, b.bill_amt, channel)})
     parts = (await db.execute(
         select(BillPayment, BillRecord).join(BillRecord, BillRecord.id == BillPayment.record_id)
         .where(BillPayment.channel == channel.code, BillPayment.paid_at >= since)
@@ -38,7 +43,7 @@ async def movements(db: AsyncSession, channel: PaymentChannel) -> list[dict]:
     for p, b in parts:
         rows.append({"at": p.paid_at, "kind": "part", "label": f"{b.biller} {b.account or ''} (part)".strip(),
                      "reference": p.reference or "", "bill_reference": b.reference or "", "record_id": b.id,
-                     "amount": -round(float(p.amount or 0) + _fee(channel), 2)})
+                     "amount": -_paid(p.payout, p.amount, channel)})
     entries = (await db.execute(
         select(PaymentChannelEntry).where(PaymentChannelEntry.channel_id == channel.id, PaymentChannelEntry.entry_at >= since)
     )).scalars().all()

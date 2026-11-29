@@ -215,7 +215,11 @@ async def payment_channel_codes(db: AsyncSession) -> set[str]:
 
 async def _get_biller_system_charge_maps(db: AsyncSession) -> dict[str, dict[str, float]]:
     result = await db.execute(select(BillerRule).where(BillerRule.is_active == True))  # noqa: E712
-    rules = result.scalars().all()
+    return system_charge_maps(result.scalars().all(), await list_payment_channels(db, active_only=False))
+
+
+def system_charge_maps(rules, channels) -> dict[str, dict[str, float]]:
+    """Each active biller's charge per channel, plus the other channels' fees under OTHER_CHANNELS_KEY."""
     maps: dict[str, dict[str, float]] = {}
     for item in rules:
         key = _normalized_biller_key(item.biller)
@@ -231,7 +235,7 @@ async def _get_biller_system_charge_maps(db: AsyncSession) -> dict[str, dict[str
             "BPI": round(float(item.system_charge_bpi or 0), 2),
         }
     # Channels from Settings (e.g. a credit card) cost the same fixed fee per payment whatever the biller.
-    maps[OTHER_CHANNELS_KEY] = {c.code: round(float(c.fee or 0), 2) for c in await list_payment_channels(db, active_only=False)}
+    maps[OTHER_CHANNELS_KEY] = {c.code: round(float(c.fee or 0), 2) for c in channels}
     return maps
 
 
@@ -518,8 +522,8 @@ async def _is_duplicate_record(
 ) -> bool:
     rounded_amount = round(amount, 2)
     amount_filter = or_(
-        func.round(BillRecord.total, 2) == rounded_amount,
-        func.round(BillRecord.bill_amt, 2) == rounded_amount,
+        BillRecord.total == rounded_amount,
+        BillRecord.bill_amt == rounded_amount,
     )
     stmt = select(BillRecord.id).where(
         and_(
@@ -587,7 +591,7 @@ async def find_monthly_duplicate(
             BillRecord.account == account_key,
             BillRecord.txn_date >= start,
             BillRecord.txn_date < end,
-            or_(func.round(BillRecord.bill_amt, 2) == amount, func.round(BillRecord.total, 2) == amount),
+            or_(BillRecord.bill_amt == amount, BillRecord.total == amount),
         )
         .order_by(BillRecord.txn_datetime, BillRecord.id)
         .limit(1)
@@ -826,7 +830,7 @@ def _statement_filter(biller: str, account: str, statement_amt: float):
     return and_(
         BillRecord.biller == str(biller or "").strip().upper(),
         BillRecord.account == str(account or "").strip().upper(),
-        func.round(BillRecord.statement_amt, 2) == round(float(statement_amt), 2),
+        BillRecord.statement_amt == round(float(statement_amt), 2),
         BillRecord.txn_date >= since,
     )
 

@@ -20,6 +20,12 @@ def print_rows(cur: sqlite3.Cursor, query: str, limit: int) -> None:
 def bill_records_preview_query(cur: sqlite3.Cursor) -> str:
     cur.execute("PRAGMA table_info(bill_records)")
     cols = {row[1] for row in cur.fetchall()}
+    if "bill_amt_cents" in cols:  # money in whole centavos (app/money.py), shown in pesos
+        return (
+            "SELECT id, txn_date, account, biller, bill_amt_cents / 100.0 AS bill_amt, "
+            "late_charge_cents / 100.0 AS late_charge, total_cents / 100.0 AS total, due_date, reference "
+            "FROM bill_records ORDER BY id DESC"
+        )
     if "late_charge" in cols:
         late_expr = "late_charge"
     elif "amt2" in cols:

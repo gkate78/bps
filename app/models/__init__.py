@@ -22,3 +22,5 @@ __all__ = [
     "RecordAuditLog",
     "UserAccount",
 ]
+
+import app.payouts  # noqa: E402,F401  (fixes each payout to the biller when it's saved)

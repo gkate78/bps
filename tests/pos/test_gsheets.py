@@ -112,7 +112,7 @@ def test_pending_rows_are_only_bills_without_a_payment_reference(shop, monkeypat
         conn.exec_driver_sql("UPDATE bill_records SET payment_reference = '  ', due_date = '2026-11-20'")
     shop.add(bill(615, 15))
     with shop.engine.begin() as conn:
-        conn.exec_driver_sql("UPDATE bill_records SET payment_reference = 'PAID1' WHERE total = 615")
+        conn.exec_driver_sql("UPDATE bill_records SET payment_reference = 'PAID1' WHERE total_cents = 61500")
     shop.client.get("/pos/settings")
     shop.client.post("/pos/settings/gsheets", data={"url": URL})
     shop.client.post("/pos/settings/gsheets/backup")

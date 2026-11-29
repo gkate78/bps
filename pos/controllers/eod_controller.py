@@ -279,12 +279,15 @@ async def _changes(db: AsyncSession, day: date, lo: datetime, hi: datetime, wall
     for part in parts:
         biller = records[part.record_id].biller if part.record_id in records else ""
         settled_by_channel[_method(part.channel) or "NOT SET"][0] += 1
-        settled_by_channel[_method(part.channel) or "NOT SET"][1] += bill_cents(biller_payout(biller, part.channel, part.amount, system_maps))
+        payout = part.payout if part.payout is not None else biller_payout(biller, part.channel, part.amount, system_maps)
+        settled_by_channel[_method(part.channel) or "NOT SET"][1] += bill_cents(payout)
     for bill in settled:
         settled_by_channel[_method(bill.payment_channel) or "NOT SET"][0] += 1
-        settled_by_channel[_method(bill.payment_channel) or "NOT SET"][1] += bill_cents(
-            biller_payout(bill.biller, bill.payment_channel, bill.bill_amt, system_maps)
-        )
+        # What left was fixed when it was paid (app/payouts.py); worked out from today's rules only for old rows.
+        payout = bill.biller_payout
+        if payout is None:
+            payout = biller_payout(bill.biller, bill.payment_channel, bill.bill_amt, system_maps)
+        settled_by_channel[_method(bill.payment_channel) or "NOT SET"][1] += bill_cents(payout)
 
     shop = await day_summary(db, day, day, window=(lo, hi))
     movements = [

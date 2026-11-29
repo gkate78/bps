@@ -127,6 +127,11 @@ venv/bin/python -m pytest -q
 ```
 Each test runs the app against its own temporary database (`tests/conftest.py`); they currently cover the shop register and End of day.
 
+### Database changes (Alembic)
+Schema changes are Alembic revisions in `app/migrations/versions/`. The app runs them at startup (`app/migrate.py`) and saves a copy of the database in `<database folder>/backups/` before any runs. A new database is made from the models and marked as up to date. To add a change, write a revision (`venv/bin/alembic revision -m "what changes"`), fill in `upgrade()` and `downgrade()`, and add a test that runs it on an old-style database (see `tests/pos/test_data_practices.py`). `DATABASE_DIR=~/bps-data venv/bin/alembic current` shows where a database stands. Don't add columns in `app/database.py`: its old column steps are frozen.
+
+Money is stored in whole centavos (`<name>_cents` INTEGER columns, `app/money.py`); the code reads and writes pesos and each value is rounded half-up to the centavo. When a bill or a part is paid to the biller, what left the drawer, wallet or card is saved with it (`app/payouts.py`).
+
 ## Environment Notes
 ### OTP development mode
 Signup uses OTP verification before account creation. By default, OTP runs in local stub mode and logs OTP codes in server output.
