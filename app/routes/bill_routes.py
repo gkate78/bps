@@ -1232,6 +1232,23 @@ async def channel_balances_page(
     )
 
 
+@router.get("/admin/card-reconciliation", response_class=HTMLResponse, include_in_schema=False)
+async def card_reconciliation_page(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    """Card payments in BPS checked against the bank's statements (from the local BPI analytics database)."""
+    from app.controllers import card_reconcile_controller as cr
+
+    data = await cr.build(db)
+    selected = request.query_params.get("statement", "").strip()  # "<channel>:<period end>"
+    return templates.TemplateResponse(
+        "card_reconciliation.html",
+        {"request": request, "current_user": current_user, "data": data, "selected": selected},
+    )
+
+
 @router.post("/admin/channel-balances/{code}/starting", include_in_schema=False)
 async def set_channel_starting_balance(
     code: str,

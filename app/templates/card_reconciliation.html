@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}Card Reconciliation | Bills Admin{% endblock %}
+{% block topbar_title %}Card Reconciliation{% endblock %}
+{% block topbar_subtitle %}Card payments in BPS checked against the bank's card statements.{% endblock %}
+{% block topbar_actions %}
+<a href="/admin/channel-balances" class="btn btn-secondary">Card balances</a>
+<a href="/admin/records" class="btn btn-secondary">Back to Records</a>
+{% endblock %}
+
+{% macro peso(cents) %}{{ "{:,.2f}".format((cents or 0) / 100) }}{% endmacro %}
+
+{% block content %}
+{% if not data.ready %}
+<section class="panel">
+    {% if data.reason == "not set up" %}
+    <p>This page reads the card statements from the BPI analytics database on this computer. To turn it on, make a file
+       <code>{{ data.path }}</code> like this, with the end of each card's customer number and the payment channel it goes with
+       (or a list, when one card is used through more than one channel):</p>
+<pre>{
+  "bpi_db": "~/projects/BPI/data/bpi.db",
+  "cards": {"1234": "BPI_CC", "5678": ["CC_SHOP", "CC_SHOP_APP"]}
+}</pre>
+    <p class="status-text">Then reload this page. Nothing from the bank's data is copied into BPS.</p>
+    {% else %}
+    <div class="alert-error">{{ data.reason }}</div>
+    <p class="status-text">Check <code>bpi_db</code> in <code>{{ data.path }}</code>, and run the BPI analytics import again.</p>
+    {% endif %}
+</section>
+{% else %}
+
+{% set labels = {"matched": ("Matched", "status-success"), "bill not marked": ("Found in BPS", "status-neutral"),
+                 "fee differs": ("Fee differs", "status-warning"), "amount differs": ("Amount differs", "status-failed"),
+                 "no bill": ("No BPS bill", "status-failed")} %}
+
+{% for card in data.cards %}
+<section class="panel" id="{{ card.code }}">
+    <div class="panel-head">
+        <h2>{{ card.name }} <span class="status-text">({% for code, fee in card.channel_fees %}{{ code }}{% if fee %} with a ₱{{ peso(fee) }} fee per payment{% endif %}{{ ", " if not loop.last }}{% endfor %})</span></h2>
+    </div>
+
+    {% if card.waiting %}
+    <p><strong>{{ card.waiting|length }}</strong> card payment{{ "s" if card.waiting|length != 1 }} in BPS since the last statement,
+       ₱{{ peso(card.waiting_cents) }} in all. They'll be checked when the next statement is imported.</p>
+    {% endif %}
+
+    {% if not card.statements %}
+    <p class="status-text">No statements for this card in the BPI analytics database yet.</p>
+    {% else %}
+    <div class="table-scroll">
+        <table class="display users-grid" style="width:100%;">
+            <thead><tr><th>Statement</th><th class="amount-cell">Biller lines</th><th class="amount-cell">Matched</th>
+                <th class="amount-cell">Found in BPS</th><th class="amount-cell">Needs a look</th><th>Bank totals</th>
+                <th class="amount-cell">Balance</th><th></th></tr></thead>
+            <tbody>
+            {% for st in card.statements %}
+            {% set key = card.code ~ ":" ~ st.period_end.isoformat() %}
+            <tr>
+                <td>{% if st.period_start %}{{ st.period_start.strftime("%m/%d") }} – {% endif %}{{ st.period_end.strftime("%m/%d/%Y") }}</td>
+                <td class="amount-cell">{{ st.lines|length }}</td>
+                <td class="amount-cell">{{ st.count("matched") }}</td>
+                <td class="amount-cell">{{ st.count("bill not marked") }}</td>
+                <td class="amount-cell">{% if st.needs_a_look %}<strong>{{ st.needs_a_look }}</strong>{% else %}0{% endif %}</td>
+                <td>{% if st.checks_ok %}<span class="status-pill status-success">OK</span>{% else %}<span class="status-pill status-failed">Check</span>{% endif %}</td>
+                <td class="amount-cell">{{ peso(st.closing_cents) if st.closing_cents is not none else "" }}</td>
+                <td><a class="btn btn-secondary btn-small" href="?statement={{ key }}#detail">Open</a></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if card.waiting %}
+    <details style="margin-top:0.75rem;">
+        <summary>Card payments not on a statement yet</summary>
+        <div class="table-scroll">
+            <table class="display users-grid" style="width:100%;">
+                <thead><tr><th>Paid</th><th>Bill</th><th>Reference</th><th class="amount-cell">Bill amount</th><th class="amount-cell">From the card</th></tr></thead>
+                <tbody>
+                {% for p in card.waiting %}
+                <tr><td>{{ p.on.strftime("%m/%d/%Y") }}</td><td>{{ p.biller }} {{ p.account }}{% if p.part %} (part){% endif %} <span class="status-text">{{ p.reference }}{% if card.codes|length > 1 %} · {{ p.channel }}{% endif %}</span></td>
+                    <td>{{ p.payment_reference }}</td><td class="amount-cell">{{ peso(p.amount_cents) }}</td><td class="amount-cell">{{ peso(p.paid_cents) }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+    {% endif %}
+</section>
+{% endfor %}
+
+{% for card in data.cards %}{% for st in card.statements %}
+{% if selected == card.code ~ ":" ~ st.period_end.isoformat() %}
+<section class="panel" id="detail">
+    <div class="panel-head">
+        <h2>{{ card.name }}, statement {{ st.period_end.strftime("%m/%d/%Y") }}</h2>
+    </div>
+    {% if not st.checks_ok %}
+    <div class="alert-error">The statement didn't add up when it was read: {{ st.checks|join("; ") }}</div>
+    {% endif %}
+    <p class="status-text">
+        Biller lines ₱{{ peso(st.total()) }} · matched ₱{{ peso(st.total("matched")) }} · found in BPS ₱{{ peso(st.total("bill not marked")) }}.
+        {{ st.other_count }} other line{{ "s" if st.other_count != 1 }} (payments to the card, fees, other purchases) aren't checked.
+    </p>
+    <div class="table-scroll">
+        <table class="display users-grid" style="width:100%;">
+            <thead><tr><th>Date</th><th>On the statement</th><th class="amount-cell">Amount</th><th>Check</th><th>BPS bill</th><th>Note</th></tr></thead>
+            <tbody>
+            {% for status in ["no bill", "amount differs", "fee differs", "bill not marked", "matched"] %}
+            {% for line in st.lines if line.status == status %}
+            <tr>
+                <td>{{ line.txn_date.strftime("%m/%d/%Y") }}</td>
+                <td>{{ line.description }}</td>
+                <td class="amount-cell">{{ peso(line.cents) }}</td>
+                <td><span class="status-pill {{ labels[status][1] }}">{{ labels[status][0] }}</span></td>
+                <td>{% if line.match %}{{ line.match.biller }} {{ line.match.account }} <span class="status-text">{{ line.match.reference }} · {{ line.match.on.strftime("%m/%d") }}</span>{% endif %}</td>
+                <td class="status-text">{{ line.note }}</td>
+            </tr>
+            {% endfor %}
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if st.missing %}
+    <h3 style="margin-top:1rem;">In BPS as paid with this card, but not on the statement</h3>
+    <div class="table-scroll">
+        <table class="display users-grid" style="width:100%;">
+            <thead><tr><th>Paid</th><th>Bill</th><th>Reference</th><th class="amount-cell">From the card</th></tr></thead>
+            <tbody>
+            {% for p in st.missing %}
+            <tr><td>{{ p.on.strftime("%m/%d/%Y") }}</td><td>{{ p.biller }} {{ p.account }}{% if p.part %} (part){% endif %} <span class="status-text">{{ p.reference }}</span></td>
+                <td>{{ p.payment_reference }}</td><td class="amount-cell">{{ peso(p.paid_cents) }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+    <p class="status-text">Matched: a BPS payment through this card with the same account and the amount BPS took off the card (bill + fee).
+        Found in BPS: a bill with that account and amount, not recorded as paid with this card (normal for bills from before the card was recorded).
+        Fee differs: the card was charged the bill amount, or bill + fee, but not what BPS took off the card.
+        Amount differs or No BPS bill: worth checking for a typo, a personal bill, or a bill that was never entered.</p>
+</section>
+{% endif %}
+{% endfor %}{% endfor %}
+{% endif %}
+{% endblock %}
