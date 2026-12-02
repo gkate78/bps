@@ -62,6 +62,35 @@
     <details class="chart-data"><summary>View data</summary><div id="trendTable"></div></details>
 </section>
 
+<div id="registerSection" hidden>
+<section class="panel">
+    <div class="panel-head"><h2>Shop register</h2></div>
+    <p class="chart-note">What the shop earned from the register: service sales, load income (what the customer paid less what GCash/Maya deducted) and GCash/Maya cash-in and cash-out fees. Counted as in the register's Summary: voided sales and the admin's own sales paid from shop funds don't count.</p>
+</section>
+
+<section class="kpi-strip insights-kpis" id="regKpis" aria-label="Register key figures"></section>
+
+<section class="panel">
+    <div class="panel-head"><h2 id="incomeTitle">Income by day</h2></div>
+    <div class="chart-legend" id="incomeLegend"></div>
+    <div class="chart-box" id="incomeChart"></div>
+    <details class="chart-data"><summary>View data</summary><div id="incomeTable"></div></details>
+</section>
+
+<div class="insights-grid">
+    <section class="panel">
+        <div class="panel-head"><h2>Top services</h2></div>
+        <div class="chart-box" id="serviceChart"></div>
+        <details class="chart-data"><summary>View data</summary><div id="serviceTable"></div></details>
+    </section>
+    <section class="panel">
+        <div class="panel-head"><h2>Loads and GCash/Maya</h2></div>
+        <div class="table-scroll" id="networkTable"></div>
+        <div class="table-scroll" id="ewalletTable" style="margin-top:0.75rem;"></div>
+    </section>
+</div>
+</div>
+
 <div class="insights-grid">
     <section class="panel">
         <div class="panel-head"><h2 id="billerTitle">Billers</h2></div>

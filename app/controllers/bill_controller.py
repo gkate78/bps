@@ -1741,7 +1741,17 @@ async def insights_summary(
         item["bill_total"] = round(item["bill_total"], 2)
         item["service_income"] = round(item["service_income"], 2)
 
+    # Register sales (services, loads, GCash/Maya fees) when the register is on; not for a single biller.
+    register = None
+    from pos import pos_enabled
+
+    if pos_enabled() and not biller:
+        from pos.controllers.insights_controller import register_insights
+
+        register = await register_insights(db, from_date, to_date, prev_from, prev_to, granularity)
+
     return {
+        "register": register,
         "range": {"from": from_date.isoformat(), "to": to_date.isoformat(), "biller": biller or None},
         "previous_range": {"from": prev_from.isoformat(), "to": prev_to.isoformat()},
         "totals": _insights_totals(rows),

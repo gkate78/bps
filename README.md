@@ -15,7 +15,7 @@ BPS helps teams manage bill records end-to-end: encode customer bills, process s
 - **Payment tracking**: separate `confirmation_reference` and `payment_reference`, explicit `payment_channel`, and operator tracking through `processed_by_user_id`
 - **CSV import (curated + raw)**: import into `bill_records` with operational defaults and preserve immutable source rows in `bill_record_import_raw` with `import_batch_id`
 - **Reconciliation and reports**: EOD reconciliation with optional cash-on-hand variance, per-user reconciliation totals, daily/monthly/yearly report summaries, and an **Amounts to review** list of imported records whose file amounts differ from biller rules or don't add up
-- **Insights** (`/admin/insights`): KPI tiles with change vs the previous period, monthly/daily trend, biller share, late-payment rate by biller, weekday × hour busy-times heatmap, busiest days of the month, top customers, and regulars who haven't come back
+- **Insights** (`/admin/insights`): KPI tiles with change vs the previous period, monthly/daily trend, biller share, late-payment rate by biller, weekday × hour busy-times heatmap, busiest days of the month, top customers, and regulars who haven't come back; with the shop register on, a **Shop register** section adds register income (service sales, load income, GCash/Maya fees, counted as in the register's Summary), total income with the bills' service charges, income by day or month by source, top services, loads by network and GCash/Maya cash-in/cash-out
 - **Admin visibility tools**: on-demand transaction audit log, read-only Database View with auto-load + row search, and KPI-focused dashboards
 - **Account format per biller**: each biller rule sets the account type, *Numbers only* or *Letters and numbers* (e.g. SSS `1A000000000001`, PhilHealth `SPA0A0000000001`), plus an optional exact length (`ACCOUNT_DIGITS`, counting all characters); enforced on the entry form and by the API for new records and account/biller changes
 - **New billers during entry**: entering a biller with no rule opens a **New Biller** popup (service charge, late charge, account type, optional account length) that saves the rule and continues the entry; admins and encoders can add new rules this way, existing rules are edited only in Admin Settings, and each addition is audit-logged
@@ -143,6 +143,7 @@ export PIN_MAX_FAILED_ATTEMPTS=5
 export PIN_LOCKOUT_MINUTES=15
 export PIN_WEAK_LIST=0000,1111,1234,4321
 export ROUTING_URGENT_WINDOW_DAYS=3
+export COMMS_ENABLED=0   # customer SMS confirmations: off until a provider is set up (1 = on)
 export COMMS_PROVIDER=local
 export COMMS_DEFAULT_CHANNEL=sms
 ```

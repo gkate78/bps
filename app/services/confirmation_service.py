@@ -51,6 +51,12 @@ class LocalConfirmationService:
         )
 
 
+def comms_enabled() -> bool:
+    """Customer confirmations (SMS) are off until a real provider is set up; COMMS_ENABLED=1 turns them on.
+    While off, nothing is sent and nothing is logged for them."""
+    return os.getenv("COMMS_ENABLED", "").strip().lower() in ("1", "true", "yes")
+
+
 def get_confirmation_service() -> ConfirmationService:
     provider = os.getenv("COMMS_PROVIDER", "local").strip().lower()
     default_channel = os.getenv("COMMS_DEFAULT_CHANNEL", "sms").strip().lower()

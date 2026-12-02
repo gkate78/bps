@@ -72,6 +72,7 @@ from app.biller_categories import CATEGORIES as BILLER_CATEGORIES, guess_categor
 from app.controllers import smwd_controller as smwd
 from app.controllers.bill_controller import _stamp_settled as stamp_settled
 from app.services import get_confirmation_service
+from app.services.confirmation_service import comms_enabled
 
 router = APIRouter(tags=["bills"])
 templates = Jinja2Templates(directory="app/templates")
@@ -1978,6 +1979,8 @@ async def finish_new_record(db: AsyncSession, record, current_user: UserAccount,
             f"payment_channel={record.payment_channel or '-'}"
         ),
     )
+    if not comms_enabled():
+        return  # customer confirmations are off (COMMS_ENABLED): nothing sent, nothing logged
     if _is_valid_cp_number(record.cp_number):
         eta = _posting_eta_for_channel(record.payment_channel)
         message = _build_confirmation_message(

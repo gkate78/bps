@@ -1093,6 +1093,38 @@ table tbody td {
     fill: #2a78d6;
 }
 
+/* Income by source on Insights (stacked): bills' service charges, services, loads, GCash/Maya fees. */
+.chart-series-0 { fill: #8a63d2; background: #8a63d2; }
+.chart-series-1 { fill: #2a78d6; background: #2a78d6; }
+.chart-series-2 { fill: #e08a1e; background: #e08a1e; }
+.chart-series-3 { fill: #1f9e89; background: #1f9e89; }
+
+.chart-gap {
+    stroke: #fff;
+    stroke-width: 1;
+}
+
+.chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.85rem;
+}
+
+.chart-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.chart-legend i {
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 2px;
+}
+
 .chart-grid {
     stroke: #e8edf6;
     stroke-width: 1;

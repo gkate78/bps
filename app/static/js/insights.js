@@ -169,8 +169,12 @@ function renderKpis() {
         { label: "Average bill", value: money(t.avg_bill), cur: t.avg_bill, prev: p.avg_bill, upGood: true },
         { label: "Late charges", value: money(t.late_charges), cur: t.late_charges, prev: p.late_charges, upGood: null },
     ];
+    renderKpiTiles(els.kpis, tiles, p.transactions > 0);
+}
+
+function renderKpiTiles(container, tiles, hasPrevious) {
     const prevRange = `${data.previous_range.from} to ${data.previous_range.to}`;
-    els.kpis.replaceChildren(
+    container.replaceChildren(
         ...tiles.map((tile) => {
             const card = document.createElement("article");
             card.className = "kpi-card";
@@ -183,7 +187,7 @@ function renderKpis() {
             const delta = document.createElement("p");
             delta.className = "kpi-delta";
             delta.title = `Compared with ${prevRange}`;
-            if (!p.transactions) {
+            if (!hasPrevious) {
                 delta.textContent = "No earlier data to compare";
             } else if (!tile.prev) {
                 delta.textContent = "New vs previous period";
@@ -600,6 +604,132 @@ function renderCustomers() {
     }
 }
 
+// --- Shop register ---------------------------------------------------------
+
+const INCOME_SERIES = [
+    { key: "bill_charges", label: "Bills' service charges" },
+    { key: "services", label: "Services" },
+    { key: "load_income", label: "Loads" },
+    { key: "ewallet_fees", label: "GCash/Maya fees" },
+];
+
+function renderRegister() {
+    const section = document.getElementById("registerSection");
+    const reg = data.register;
+    section.hidden = !reg;
+    if (!reg) return;
+    const t = reg.totals;
+    const p = reg.previous_totals;
+    const total = t.income + data.totals.service_income;
+    const prevTotal = p.income + data.previous_totals.service_income;
+    renderKpiTiles(document.getElementById("regKpis"), [
+        { label: "Total income (bills + register)", value: money(total), cur: total, prev: prevTotal, upGood: true },
+        { label: "Register income", value: money(t.income), cur: t.income, prev: p.income, upGood: true },
+        { label: "Shop sales", value: intFmt.format(t.sales), cur: t.sales, prev: p.sales, upGood: true },
+        { label: "Services", value: money(t.services), cur: t.services, prev: p.services, upGood: true },
+        { label: "Load income", value: money(t.load_income), cur: t.load_income, prev: p.load_income, upGood: true },
+        { label: "GCash/Maya fees", value: money(t.ewallet_fees), cur: t.ewallet_fees, prev: p.ewallet_fees, upGood: true },
+    ], prevTotal > 0);
+    renderIncome(reg);
+    renderServices(reg);
+    renderRegisterTables(reg);
+}
+
+function renderIncome(reg) {
+    const box = document.getElementById("incomeChart");
+    const unit = data.granularity === "month" ? "month" : "day";
+    document.getElementById("incomeTitle").textContent = `Income by ${unit}`;
+    const bills = Object.fromEntries(data.trend.map((p) => [p.period, p.service_income]));
+    const points = reg.trend.map((p) => ({ ...p, bill_charges: bills[p.period] || 0 }));
+    points.forEach((p) => { p.total = INCOME_SERIES.reduce((sum, s) => sum + p[s.key], 0); });
+
+    document.getElementById("incomeLegend").replaceChildren(...INCOME_SERIES.map((s, i) => {
+        const item = document.createElement("span");
+        const swatch = document.createElement("i");
+        swatch.className = `chart-series-${i}`;
+        item.append(swatch, document.createTextNode(s.label));
+        return item;
+    }));
+    if (!points.some((p) => p.total > 0)) {
+        emptyState(box, "No income in this range.");
+        document.getElementById("incomeTable").replaceChildren();
+        return;
+    }
+
+    const width = Math.max(box.clientWidth, 320);
+    const height = 260;
+    const m = { top: 16, right: 12, bottom: 34, left: 56 };
+    const plotW = width - m.left - m.right;
+    const plotH = height - m.top - m.bottom;
+    const maxVal = niceMax(Math.max(...points.map((p) => p.total)));
+    const band = plotW / points.length;
+    const barW = Math.max(2, Math.min(24, band - 2));
+    const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, width, height, class: "chart-svg", role: "img", "aria-label": `Income by ${unit}, by source` });
+    for (let i = 0; i <= 4; i += 1) {
+        const v = (maxVal / 4) * i;
+        const y = m.top + plotH - (v / maxVal) * plotH;
+        svg.appendChild(svgEl("line", { x1: m.left, x2: width - m.right, y1: y, y2: y, class: "chart-grid" }));
+        svg.appendChild(svgEl("text", { x: m.left - 8, y: y + 4, "text-anchor": "end", class: "chart-tick" }, compact(v, true)));
+    }
+    const labelEvery = Math.ceil(points.length / Math.max(1, Math.floor(plotW / 64)));
+    points.forEach((p, i) => {
+        const cx = m.left + band * i + band / 2;
+        let base = m.top + plotH;
+        INCOME_SERIES.forEach((s, si) => {
+            const h = (Math.max(p[s.key], 0) / maxVal) * plotH;
+            if (h <= 0) return;
+            svg.appendChild(svgEl("rect", { x: cx - barW / 2, y: base - h, width: barW, height: h, class: `chart-series-${si} chart-gap` }));
+            base -= h;
+        });
+        if (i % labelEvery === 0) {
+            svg.appendChild(svgEl("text", { x: cx, y: height - m.bottom + 18, "text-anchor": "middle", class: "chart-tick" }, periodLabel(p.period, data.granularity)));
+        }
+        const hit = svgEl("rect", { x: m.left + band * i, y: m.top, width: band, height: plotH, class: "chart-hit", tabindex: 0 });
+        attachHover(hit, () => [
+            periodLabel(p.period, data.granularity),
+            ...INCOME_SERIES.map((s) => `${s.label}: ${money(p[s.key])}`),
+            `Total: ${money(p.total)}`,
+        ]);
+        svg.appendChild(hit);
+    });
+    svg.appendChild(svgEl("line", { x1: m.left, x2: width - m.right, y1: m.top + plotH, y2: m.top + plotH, class: "chart-axis" }));
+    box.replaceChildren(svg);
+    renderTable(
+        document.getElementById("incomeTable"),
+        [unit === "month" ? "Month" : "Day", ...INCOME_SERIES.map((s) => s.label), "Total", "Register transactions"],
+        points.map((p) => [periodLabel(p.period, data.granularity), ...INCOME_SERIES.map((s) => money(p[s.key])), money(p.total), intFmt.format(p.transactions)]),
+        [1, 2, 3, 4, 5, 6],
+    );
+}
+
+function renderServices(reg) {
+    const items = [...reg.services].sort((a, b) => (a.service === "OTHER") - (b.service === "OTHER") || b.sales - a.sales);
+    const total = items.reduce((sum, x) => sum + x.sales, 0) || 1;
+    renderHBars(
+        document.getElementById("serviceChart"),
+        items,
+        (x) => x.sales,
+        (x) => x.service,
+        (x) => `${compact(x.sales, true)} · ${Math.round((x.sales / total) * 100)}%`,
+        (x) => [x.service, `Sales: ${money(x.sales)}`, `Quantity: ${intFmt.format(x.qty)}`],
+        "Service sales by service",
+    );
+    renderTable(document.getElementById("serviceTable"), ["Service", "Quantity", "Sales"],
+        items.map((x) => [x.service, intFmt.format(x.qty), money(x.sales)]), [1, 2]);
+}
+
+function renderRegisterTables(reg) {
+    const networks = document.getElementById("networkTable");
+    if (reg.networks.length) {
+        renderTable(networks, ["Load network", "Loads", "Sent", "Income"],
+            reg.networks.map((n) => [n.network, intFmt.format(n.loads), money(n.sent), money(n.income)]), [1, 2, 3]);
+    } else {
+        emptyState(networks, "No loads in this range.");
+    }
+    renderTable(document.getElementById("ewalletTable"), ["GCash/Maya", "Transactions", "Amount", "Fees"],
+        reg.ewallet.map((e) => [e.kind, intFmt.format(e.count), money(e.amount), money(e.fees)]), [1, 2, 3]);
+}
+
 // --- Loading ---------------------------------------------------------------
 
 function renderAll() {
@@ -612,6 +742,7 @@ function renderAll() {
     renderHeatmap();
     renderDayOfMonth();
     renderCustomers();
+    renderRegister();
 }
 
 async function loadInsights() {
