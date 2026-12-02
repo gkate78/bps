@@ -166,8 +166,8 @@ def test_rules_for_what_a_sale_can_carry(shop):
     assert r.status_code == 400 and "paid in cash" in r.json()["detail"]
     r = post(is_job_order=True, customer_name="ana", down_payment="50")
     assert r.status_code == 400 and "job order can't include a cash-in" in r.json()["detail"]
-    r = post(personal="paid")
-    assert r.status_code == 400 and "personal sale can't include a cash-in" in r.json()["detail"]
+    r = post(personal="shop", lines=[cash_out(reference="gc999")])
+    assert r.status_code == 400 and "can't be from shop funds" in r.json()["detail"]
     r = post([*services(), bill(biller="NEW BILLER")])
     assert r.status_code == 400 and "no biller rule" in r.json()["detail"]
     r = post([*services(), bill(), bill(biller="PLDT")])

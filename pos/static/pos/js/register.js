@@ -27,22 +27,8 @@
         };
     }
 
-    // ---------- Tabs ----------
-    function showTab(name) {
-        document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name));
-        $("tab-shop").hidden = name !== "shop";
-        $("tab-wallet").hidden = name !== "wallet";
-        $("tab-bills").hidden = name !== "bills";
-        if (name === "bills") window.registerBills?.shown();
-    }
-    document.querySelectorAll(".tab").forEach((tab) => {
-        tab.addEventListener("click", () => {
-            showTab(tab.dataset.tab);
-            hush();
-            if (tab.dataset.tab === "wallet") $("wAmount").focus();
-            if (tab.dataset.tab === "bills") window.registerBills?.focus();
-        });
-    });
+    // One screen: the shop sale (the GCash/Maya and Bills payment tabs were removed; their items are in the sale).
+    function showTab() {}
 
     // ---------- Shop sale ----------
     let currentService = null;
@@ -586,16 +572,22 @@
     }
 
     // A personal sale's load costs only the load amount; the server prices it the same way.
+    // So is the admin's own cash-in (the amount; nothing from shop funds) and cash-out (the amount, no fee).
     function lineTotal(line) {
-        return line.kind === "load" && personal() && line.load_cents ? line.load_cents : line.total_cents;
+        if (line.kind === "load" && personal() && line.load_cents) return line.load_cents;
+        if (line.kind === "cash_in" && personal()) return personal() === "shop" ? 0 : line.amount_cents;
+        if (line.kind === "cash_out" && personal()) return -line.amount_cents;
+        return line.total_cents;
     }
 
     function cashOutDetail(line) {
+        if (personal()) return `${line.mobile_no} · ${peso(line.amount_cents)} received in ${line.wallet_name}, no fee`;
         const fee = line.fee_mode === "paid_in_cash" ? `${peso(line.fee_cents)} fee in cash` : `${peso(line.fee_cents)} fee`;
         return `${line.mobile_no} · ${peso(line.amount_cents)} received in ${line.wallet_name}, ${fee}`;
     }
 
     function cashInDetail(line) {
+        if (personal()) return `${line.mobile_no} · ${peso(line.amount_cents)} from ${line.wallet_name}, no fee${personal() === "shop" ? ", from shop funds" : ""}`;
         return `${line.mobile_no} · ${peso(line.amount_cents)} + ${peso(line.fee_cents)} fee from ${line.wallet_name}`;
     }
 
@@ -703,7 +695,7 @@
         if (isJob()) return cashDue(dueNow());
         const sum = (kinds, f) => cart.filter((l) => kinds.includes(l.kind)).reduce((total, l) => total + f(l), 0);
         // The whole total is rounded to the peso once (₱1,938.46 + ₱843.16 = ₱2,781.62 → ₱2,782), not each part.
-        return cashDue(sum(["service", "load"], lineTotal) + sum(["bill"], (l) => l.total_cents) + sum(["cash_in", "cash_out"], (l) => l.total_cents));
+        return cashDue(sum(["service", "load"], lineTotal) + sum(["bill"], (l) => l.total_cents) + sum(["cash_in", "cash_out"], lineTotal));
     }
 
     // Split payment: part sent to the shop's GCash/Maya (whole pesos), the rest in cash.
@@ -885,7 +877,8 @@
         if (saving) return;
         if (!cart.length) return say("Add at least one item", "error");
         if (editingIndex !== null) return say("Finish editing the item first (Update or Cancel edit)", "error");
-        if (hasWalletItems() && personal()) return say("A personal sale can't include a cash-in or cash-out. Use the GCash / Maya tab.", "error");
+        if (personal() === "shop" && cart.some((line) => line.kind === "cash_out"))
+            return say("A cash-out can't be from shop funds. To take cash from the drawer, record it in End of day.", "error");
         if (hasCashIn()) {
             const missing = cart.findIndex((line) => line.kind === "cash_in" && !String(line.reference || "").trim());
             if (missing >= 0) {
@@ -982,184 +975,9 @@
         }
     });
 
-    // ---------- GCash / Maya ----------
-    let walletQuote = null;
-
-    const walletKind = () => document.querySelector('input[name="kind"]:checked').value;
-    const feeMode = () => document.querySelector('input[name="fee_mode"]:checked').value;
-    const walletChoice = () => document.querySelector('input[name="wallet"]:checked');
-    const wPersonal = () => document.querySelector('input[name="w_personal"]:checked')?.value || "";
-
-    // A reference no. used before blocks the transaction: the steps (and any "Give ₱… cash") are
-    // replaced by a warning and Save is off until the reference is changed.
-    let usedRefMessage = "";
-    function showUsedReference() {
-        walletQuote = null;
-        $("walletQuote").innerHTML =
-            `<p class="alert alert-error"><strong>Don't give or collect any cash.</strong> ${escapeHtml(usedRefMessage)}</p>`;
-        $("wCashBlock").hidden = true;
-        $("saveWallet").disabled = true;
-    }
-    function referenceUsed(message) {
-        usedRefMessage = message;
-        showUsedReference();
-    }
-    function referenceFree() {
-        if (!usedRefMessage) return;
-        usedRefMessage = "";
-        $("saveWallet").disabled = false;
-        hush(); // the warning about the old reference
-        fetchWalletQuote();
-    }
-
-    async function fetchWalletQuote() {
-        const kind = walletKind();
-        $("feeModeField").hidden = kind !== "cash_out" || !!wPersonal();
-        if (usedRefMessage) {
-            showUsedReference();
-            return null;
-        }
-        const amount = $("wAmount").value.trim();
-        walletQuote = null;
-        if (!amount) {
-            $("walletQuote").textContent = "Enter the amount.";
-            updateWalletChange();
-            return null;
-        }
-        try {
-            const q = await getJson(
-                `/pos/api/quote/wallet?kind=${kind}&amount=${encodeURIComponent(amount)}&fee_mode=${feeMode()}&personal=${wPersonal()}`,
-            );
-            walletQuote = q;
-            const wallet = walletChoice()?.parentElement.textContent.trim() || "";
-            const mobile = $("wMobile").value || "the customer";
-            let steps;
-            if (wPersonal() && kind === "cash_in") {
-                steps = [
-                    q.collect_cents
-                        ? `Collect <strong>${peso(q.collect_cents)}</strong> cash (personal, no fee)`
-                        : "Nothing to collect: personal, from shop funds",
-                    `Send <strong>${peso(q.amount_cents)}</strong> from ${escapeHtml(wallet)} to ${escapeHtml(mobile)}`,
-                ];
-            } else if (wPersonal()) {
-                steps = [
-                    `Confirm <strong>${peso(q.amount_cents)}</strong> received in ${escapeHtml(wallet)}`,
-                    `Give <strong>${peso(q.give_cents)}</strong> cash (personal, no fee)`,
-                ];
-            } else if (kind === "cash_in") {
-                steps = [
-                    `Collect <strong>${peso(q.collect_cents)}</strong> cash (${peso(q.amount_cents)} + ${peso(q.fee_cents)} fee)`,
-                    `Send <strong>${peso(q.amount_cents)}</strong> from ${escapeHtml(wallet)} to ${escapeHtml(mobile)}`,
-                ];
-            } else if (feeMode() === "included") {
-                steps = [
-                    `Confirm <strong>${peso(q.amount_cents)}</strong> received in ${escapeHtml(wallet)}`,
-                    `Give <strong>${peso(q.give_cents)}</strong> cash (fee ${peso(q.fee_cents)} included in what was sent)`,
-                ];
-            } else if (feeMode() === "paid_in_cash") {
-                steps = [
-                    `Confirm <strong>${peso(q.amount_cents)}</strong> received in ${escapeHtml(wallet)}`,
-                    `Collect <strong>${peso(q.fee_cents)}</strong> fee in cash`,
-                    `Give <strong>${peso(q.give_cents)}</strong> cash`,
-                ];
-            } else {
-                steps = [
-                    `Confirm <strong>${peso(q.amount_cents)}</strong> received in ${escapeHtml(wallet)}`,
-                    `Give <strong>${peso(q.give_cents)}</strong> cash (${peso(q.amount_cents)} − ${peso(q.fee_cents)} fee)`,
-                ];
-            }
-            $("walletQuote").innerHTML = `<ol>${steps.map((s) => `<li>${s}</li>`).join("")}</ol>`;
-        } catch (err) {
-            $("walletQuote").textContent = err.message;
-        }
-        updateWalletChange();
-        return walletQuote;
-    }
-    const updateWalletQuote = debounce(fetchWalletQuote);
-    $("wAmount").addEventListener("input", updateWalletQuote);
-    $("wMobile").addEventListener("input", updateWalletQuote);
-    document.querySelectorAll('input[name="kind"], input[name="fee_mode"], input[name="wallet"], input[name="w_personal"]').forEach((el) =>
-        el.addEventListener("change", fetchWalletQuote),
-    );
-
-    function updateWalletChange() {
-        const collect = walletQuote ? walletQuote.collect_cents : 0;
-        $("wCashBlock").hidden = !!walletQuote && collect === 0;
-        const tendered = toCents($("wTendered").value);
-        const el = $("wChange");
-        if (!walletQuote || tendered === null) {
-            el.textContent = "₱0.00";
-            el.classList.remove("short");
-            return;
-        }
-        el.textContent = tendered >= collect ? peso(tendered - collect) : `Short ${peso(collect - tendered)}`;
-        el.classList.toggle("short", tendered < collect);
-    }
-    $("wTendered").addEventListener("input", updateWalletChange);
-
-    function clearWallet() {
-        ["wAmount", "wMobile", "wRef", "wName", "wTendered"].forEach((id) => ($(id).value = ""));
-        setRadio("w_personal", "");
-        usedRefMessage = "";
-        $("saveWallet").disabled = false;
-        walletQuote = null;
-        $("walletQuote").textContent = "Enter the amount.";
-        updateWalletChange();
-    }
-    $("clearWallet").addEventListener("click", () => {
-        clearWallet();
-        hush();
-    });
-
-    let savingWallet = false;
-    $("saveWallet").addEventListener("click", async () => {
-        if (savingWallet) return;
-        if (usedRefMessage) return say(usedRefMessage, "error");
-        const q = await fetchWalletQuote();
-        if (!q) return say($("walletQuote").textContent || "Check the amount", "error");
-        if (!/^09\d{9}$/.test($("wMobile").value)) return say("Customer mobile no. must be 11 digits starting with 09", "error");
-        if (!$("wRef").value.trim()) return say("Enter the reference no.", "error");
-        savingWallet = true;
-        $("saveWallet").disabled = true;
-        const win = openReceiptWindow();
-        try {
-            const result = await postJson("/pos/api/wallet-txns", {
-                kind: walletKind(),
-                wallet_id: Number(walletChoice().value),
-                amount: $("wAmount").value,
-                fee_mode: feeMode(),
-                customer_mobile: $("wMobile").value,
-                customer_name: $("wName").value,
-                reference: $("wRef").value,
-                tendered: $("wTendered").value,
-                personal: wPersonal() || null,
-            });
-            const url = `/pos/receipt/wallet/${result.id}?autoprint=1`;
-            const opened = showReceipt(win, url);
-            const parts = [`Saved ${escapeHtml(result.txn_no)}.`];
-            if (result.give_cents) parts.push(`Give: <strong>${escapeHtml(peso(result.give_cents))}</strong>`);
-            if (result.change_cents) parts.push(`Change: <strong>${escapeHtml(peso(result.change_cents))}</strong>`);
-            if (!opened) parts.push(`<a href="${url}" target="receipt">Print receipt</a>`);
-            say(parts.join(" · "), "success", true);
-            clearWallet();
-        } catch (err) {
-            if (win) win.close();
-            say(err.message, "error");
-            if (err.message.includes("was already used")) referenceUsed(err.message);
-        } finally {
-            savingWallet = false;
-            $("saveWallet").disabled = !!usedRefMessage;
-        }
-    });
-
-    $("wRef").addEventListener("keydown", (event) => {
-        if (event.key === "Enter") $("saveWallet").click();
-    });
-    $("walletForm").addEventListener("submit", (event) => event.preventDefault());
 
     // ---------- Parked: on hold, not paid, while another customer is served ----------
     const SALE_FIELDS = ["custName", "custPhone", "birNo", "downPayment", "promisedDate", "tarpSpecs", "cashIn", "payRef", "paySent", "splitAmount", "splitRef"];
-    const WALLET_FIELDS = ["wAmount", "wMobile", "wRef", "wName", "wTendered"];
     const radio = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value ?? null;
     const setRadio = (name, value) => {
         const el = value !== null && document.querySelector(`input[name="${name}"][value="${CSS.escape(String(value))}"]`);
@@ -1169,7 +987,6 @@
     const fillFields = (values) => Object.entries(values || {}).forEach(([id, value]) => $(id) && ($(id).value = value ?? ""));
 
     const saleInProgress = () => cart.length > 0;
-    const walletInProgress = () => WALLET_FIELDS.some((id) => $(id).value.trim());
 
     function saleParking() {
         const names = {};
@@ -1191,54 +1008,32 @@
         };
     }
 
-    function walletParking() {
-        const wallet = walletChoice()?.parentElement.textContent.trim() || "";
-        const kind = walletKind() === "cash_in" ? "CASH-IN" : "CASH-OUT";
-        return {
-            kind: "wallet",
-            label: $("wName").value.trim() || $("wMobile").value,
-            summary: `${wallet} ${kind}${$("wName").value.trim() && $("wMobile").value ? ` · ${$("wMobile").value}` : ""}`,
-            total_cents: toCents($("wAmount").value) || 0,
-            data: { fields: readFields(WALLET_FIELDS), kind: walletKind(), wallet: radio("wallet"), fee_mode: feeMode(), personal: wPersonal() },
-        };
-    }
-
+    const OLD_TAB_MESSAGE = "This was put on hold on a tab that no longer exists. Ring it up again in the shop sale, then discard it.";
     function restore(item) {
         const data = item.data || {};
-        if (item.kind === "bills") {
-            showTab("bills");
-            window.registerBills.restore(data);
-        } else if (item.kind === "sale") {
-            clearSale();
-            showEditor(null);
-            cart.push(...(data.cart || []));
-            fillFields(data.fields);
-            $("payMobile").value = $("custPhone").value;
-            $("isJob").checked = !!data.isJob;
-            setRadio("pay", data.pay);
-            $("splitPay").checked = !!data.split;
-            if (data.splitWallet) setRadio("split_wallet", data.splitWallet);
-            if ($("splitRef").value) $("splitRef").dispatchEvent(new Event("change"));
-            if (data.personal) {
-                setRadio("personal", data.personal);
-                $("jobField").hidden = true;
-            }
-            if (data.fields?.custName || data.fields?.custPhone || data.fields?.birNo || data.isJob) {
-                document.querySelector("#checkoutForm details").open = true;
-            }
-            renderCart();
-            showTab("shop");
-        } else {
-            clearWallet();
-            setRadio("kind", data.kind);
-            setRadio("wallet", data.wallet);
-            setRadio("fee_mode", data.fee_mode);
-            if (data.personal) setRadio("w_personal", data.personal);
-            fillFields(data.fields);
-            showTab("wallet");
-            fetchWalletQuote();
-            $("wRef").dispatchEvent(new Event("change")); // a resumed transaction's reference is checked too
+        if (item.kind !== "sale") {
+            // Parked or kept on the GCash/Maya or Bills payment tab, which were removed.
+            throw new Error(OLD_TAB_MESSAGE);
         }
+        clearSale();
+        showEditor(null);
+        cart.push(...(data.cart || []));
+        fillFields(data.fields);
+        $("payMobile").value = $("custPhone").value;
+        $("isJob").checked = !!data.isJob;
+        setRadio("pay", data.pay);
+        $("splitPay").checked = !!data.split;
+        if (data.splitWallet) setRadio("split_wallet", data.splitWallet);
+        if ($("splitRef").value) $("splitRef").dispatchEvent(new Event("change"));
+        if (data.personal) {
+            setRadio("personal", data.personal);
+            $("jobField").hidden = true;
+        }
+        if (data.fields?.custName || data.fields?.custPhone || data.fields?.birNo || data.isJob) {
+            document.querySelector("#checkoutForm details").open = true;
+        }
+        renderCart();
+        showTab("shop");
     }
 
     function parkedTime(iso) {
@@ -1268,16 +1063,9 @@
     }
 
     async function park(which) {
-        const body = which === "sale" ? saleParking() : which === "bills" ? window.registerBills.parking() : walletParking();
-        const result = await postJson("/pos/api/parked", body);
-        if (which === "bills") {
-            window.registerBills.clear();
-        } else if (which === "sale") {
-            clearSale();
-            showEditor(null);
-        } else {
-            clearWallet();
-        }
+        const result = await postJson("/pos/api/parked", saleParking());
+        clearSale();
+        showEditor(null);
         return result;
     }
 
@@ -1285,28 +1073,6 @@
         if (!saleInProgress()) return say("Nothing to park yet. Add an item first.", "error");
         try {
             const result = await park("sale");
-            say(`Parked ${result.label}. Ready for the next customer.`);
-        } catch (err) {
-            say(err.message, "error");
-        }
-        loadParked();
-    });
-
-    $("parkWallet").addEventListener("click", async () => {
-        if (!walletInProgress()) return say("Nothing to park yet. Enter the amount first.", "error");
-        try {
-            const result = await park("wallet");
-            say(`Parked ${result.label}. Ready for the next customer.`);
-        } catch (err) {
-            say(err.message, "error");
-        }
-        loadParked();
-    });
-
-    $("parkBills").addEventListener("click", async () => {
-        if (!window.registerBills.inProgress()) return say("Nothing to park yet. Add a bill first.", "error");
-        try {
-            const result = await park("bills");
             say(`Parked ${result.label}. Ready for the next customer.`);
         } catch (err) {
             say(err.message, "error");
@@ -1327,10 +1093,9 @@
         try {
             // Whatever is on the screen of the same kind goes on hold in its place.
             const { resume: id, kind } = resume.dataset;
+            if (kind !== "sale") throw new Error(OLD_TAB_MESSAGE); // before resuming, so it stays on hold
             let swapped = null;
             if (kind === "sale" && saleInProgress()) swapped = await park("sale");
-            if (kind === "wallet" && walletInProgress()) swapped = await park("wallet");
-            if (kind === "bills" && window.registerBills.inProgress()) swapped = await park("bills");
             const item = await postJson(`/pos/api/parked/${id}/resume`, {});
             restore(item);
             say(`Resumed ${item.label}.${swapped ? ` ${swapped.label} was parked.` : ""}`);
@@ -1342,20 +1107,18 @@
 
     // ---------- Unsaved work kept on the server (a brownout or a closed browser doesn't lose it) ----------
     // What's being rung up (the same data as parking) is sent to the server a moment after each change,
-    // one copy per cashier for the shop sale, the GCash/Maya transaction and the bills, and filled back in
+    // one copy per cashier for the shop sale, and filled back in
     // when the register opens again. The server removes a copy when its transaction is saved or parked;
     // clearing the screen removes it too. A copy also stays in this browser, for when the server can't
     // be reached.
     const DRAFT_KEY = `pos-draft:${document.body.dataset.user || ""}`;
-    const DRAFT_KINDS = ["sale", "wallet", "bills"];
+    const DRAFT_KINDS = ["sale"];
     const sent = {}; // kind -> what the server has (JSON text), or null for nothing
     let draftQueue = Promise.resolve(); // one request at a time, in order: a late copy never overwrites a removal
     let draftsReady = false; // nothing is sent until the saved copies have been put back on the screen
     function currentDrafts() {
         return {
             sale: saleInProgress() ? saleParking() : null,
-            wallet: walletInProgress() ? walletParking() : null,
-            bills: window.registerBills?.inProgress() ? window.registerBills.parking() : null,
         };
     }
     function keepDraft() {
@@ -1406,11 +1169,8 @@
     async function restoreDraft() {
         const saved = await savedDrafts();
         const drafts = saved.drafts || {};
-        // The shop sale's tab last; a draft for a tab this cashier no longer has (rights taken away) is left out.
-        const tabOf = { bills: "bills", wallet: "wallet", sale: "shop" };
-        const kinds = ["bills", "wallet", "sale"].filter(
-            (kind) => drafts[kind] && document.querySelector(`.tab[data-tab="${tabOf[kind]}"]`),
-        );
+        // Only the shop sale: copies kept by the GCash/Maya and Bills payment tabs (removed) aren't put back.
+        const kinds = ["sale"].filter((kind) => drafts[kind]);
         for (const kind of kinds) {
             sent[kind] = JSON.stringify(drafts[kind]);
             try {
@@ -1421,7 +1181,7 @@
         }
         draftsReady = true;
         if (!kinds.length) return keepDraft();
-        const names = { sale: "shop sale", wallet: "GCash/Maya transaction", bills: "bills" };
+        const names = { sale: "shop sale" };
         say(
             `Restored the unsaved ${kinds.map((kind) => names[kind]).join(" and ")}` +
                 (saved.at ? ` from ${parkedTime(saved.at)}` : "") +
@@ -1499,41 +1259,7 @@
         },
     });
 
-    // A name filled in from a past record is replaced when the number changes; one the cashier typed is kept.
-    let autoName = "";
-    const fillName = (name) => {
-        if (!name || ($("wName").value && $("wName").value !== autoName)) return;
-        $("wName").value = autoName = name;
-    };
-    $("wName").addEventListener("input", () => (autoName = ""));
-    $("wMobile").addEventListener("input", async () => {
-        const mobile = $("wMobile").value.trim();
-        if ($("wName").value === autoName && autoName) $("wName").value = autoName = "";
-        if (!/^09\d{9}$/.test(mobile)) return;
-        try {
-            const match = (await mobileFetch(mobile)).find((m) => m.mobile === mobile);
-            if (match && $("wMobile").value.trim() === mobile) fillName(match.name);
-        } catch (err) {
-            /* no suggestion: the cashier types the name */
-        }
-    });
-    attachSuggest($("wMobile"), {
-        minChars: 3,
-        fetchItems: mobileFetch,
-        render: mobileRender,
-        onPick: (m) => {
-            $("wMobile").value = m.mobile;
-            fillName(m.name);
-            fetchWalletQuote();
-            $("wRef").focus();
-        },
-    });
-
     // Warn as soon as a reference no. has been used before, before any cash is handed over.
-    warnIfReferenceUsed($("wRef"), (message) => {
-        referenceUsed(message);
-        say(message, "error");
-    }, referenceFree);
     warnIfReferenceUsed($("payRef"), (message) => say(message, "error"));
 
     attachSuggest($("custPhone"), {

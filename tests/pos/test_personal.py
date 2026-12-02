@@ -30,7 +30,8 @@ def test_personal_bill_has_no_service_charge(shop):
     shop.add(BillerRule(biller="MERALCO", service_charge=15))
     client = shop.client
     register = client.get("/pos").text
-    assert 'name="personal"' in register and 'name="w_personal"' in register and 'name="b_personal"' in register
+    # One Personal choice, the shop sale's (the GCash/Maya and Bills payment tabs had their own).
+    assert 'name="personal"' in register and 'name="w_personal"' not in register and 'name="b_personal"' not in register
     # Versioned, so an update isn't run from an old cached script.
     assert "/pos/static/js/register.js?v=" in register and "/pos/static/js/bills.js?v=" in register
 
@@ -119,3 +120,38 @@ def test_personal_from_shop_funds_in_summary_and_end_of_day(shop):
     assert "3 personal (admin) transactions paid from shop funds (₱1,800.00)" in page
     # GCash: 1,000 - 100 load - 500 cash-in = 400
     assert "₱400.00" in page
+
+
+def test_admins_personal_cash_in_and_cash_out_in_the_shop_sale(shop):
+    """The admin's own cash-in or cash-out rings up in the shop sale: no fee; a cash-in from shop funds collects nothing."""
+    from datetime import date
+
+    from sqlmodel import Session, select
+
+    from pos.models import PosWalletTxn
+
+    c = shop.client
+    cash_in = {"kind": "cash_in", "wallet_id": 1, "mobile_no": "09000000001", "amount": "500", "reference": "P1"}
+    r = c.post("/pos/api/sales", json={"lines": [cash_in], "personal": "paid", "cash": "500"})
+    assert r.status_code == 200, r.text
+    assert r.json()["change_cents"] == 0  # ₱500, no fee
+    r = c.post("/pos/api/sales", json={"lines": [{**cash_in, "reference": "P2"}], "personal": "shop"})
+    assert r.status_code == 200, r.text
+    cash_out = {"kind": "cash_out", "wallet_id": 1, "mobile_no": "09000000001", "amount": "300", "reference": "P3"}
+    r = c.post("/pos/api/sales", json={"lines": [cash_out], "personal": "paid"})
+    assert r.status_code == 200, r.text
+    r = c.post("/pos/api/sales", json={"lines": [{**cash_out, "reference": "P4"}], "personal": "shop"})
+    assert r.status_code == 400 and "can't be from shop funds" in r.json()["detail"]
+    with Session(shop.engine) as s:
+        txns = {t.reference: t for t in s.exec(select(PosWalletTxn)).all()}
+    assert (txns["P1"].personal, txns["P1"].fee_cents, txns["P1"].collect_cents) == ("paid", 0, 50_000)
+    assert (txns["P2"].personal, txns["P2"].collect_cents) == ("shop", 0)
+    assert (txns["P3"].personal, txns["P3"].fee_cents, txns["P3"].give_cents) == ("paid", 0, 30_000)
+    summary = c.get(f"/pos/summary?start={date.today()}&end={date.today()}")
+    assert summary.status_code == 200
+
+
+def test_the_register_is_one_screen(shop):
+    page = shop.client.get("/pos").text
+    assert 'id="tab-wallet"' not in page and 'id="tab-bills"' not in page and 'class="tabs"' not in page
+    assert "data-cashin=" in page and "data-cashout=" in page and "data-bill=" in page and 'id="billEditor"' in page

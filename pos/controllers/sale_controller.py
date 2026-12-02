@@ -171,9 +171,7 @@ async def _quote_wallet_lines(db: AsyncSession, data: SaleIn, schedule) -> list[
     wallet_lines = [line for line in data.lines if line.kind in ("cash_in", "cash_out")]
     if not wallet_lines:
         return []
-    if data.personal:
-        raise PosError("A personal sale can't include a cash-in or cash-out. Use the GCash / Maya tab.")
-    if data.payment_method != "cash":
+    if data.payment_method != "cash" and data.personal != "shop":
         raise PosError("A sale with a cash-in or cash-out is paid in cash")
     out = []
     seen: set[str] = set()
@@ -182,8 +180,13 @@ async def _quote_wallet_lines(db: AsyncSession, data: SaleIn, schedule) -> list[
         wallet = await _get_active(db, PosWallet, line.wallet_id, f"GCash/Maya account for the {what}")
         mobile = _mobile(line.mobile_no, f"{what.capitalize()} mobile no.")
         try:
-            fee_mode = line.fee_mode if line.kind == "cash_out" else "deducted"
-            quote = quote_wallet(line.kind, _money(line.amount, f"{what.capitalize()} amount"), fee_mode, schedule)
+            amount = _money(line.amount, f"{what.capitalize()} amount")
+            if data.personal:
+                # The admin's own: no fee; a cash-in from shop funds collects nothing (a cash-out can't be).
+                quote = quote_personal_wallet(line.kind, amount, from_shop=data.personal == "shop")
+            else:
+                fee_mode = line.fee_mode if line.kind == "cash_out" else "deducted"
+                quote = quote_wallet(line.kind, amount, fee_mode, schedule)
         except (MoneyError, FeeError) as exc:
             raise PosError(f"{what.capitalize()}: {exc}") from exc
         reference = clean_text(line.reference, 60)
@@ -449,11 +452,13 @@ async def create_sale(db: AsyncSession, data: SaleIn, user: User) -> PosSale:
             customer_name=customer_name,
             reference=reference,
             sale_id=sale.id,
+            personal=data.personal,
         )
         db.add(txn)
         await db.flush()
         txn.txn_no = f"W-{txn.id:06d}"
-        add_audit(db, "wallet_txn", txn.id, "create", user.id, {"txn_no": txn.txn_no, "kind": kind, "sale_no": sale.sale_no})
+        add_audit(db, "wallet_txn", txn.id, "create", user.id,
+                  {"txn_no": txn.txn_no, "kind": kind, "sale_no": sale.sale_no, "personal": data.personal})
     try:
         records = await add_bills(db, prepared_bills, bill_cash)
     except Exception:
