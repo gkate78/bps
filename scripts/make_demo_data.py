@@ -38,13 +38,17 @@ DEMO_USERS = [
     ("BEN", "DEMO", "09170000102", "3690", "encoder"),
 ]
 
-FIRST_NAMES = [
-    "MARIA", "JOSE", "ANGELO", "KRISTINE", "MARK", "JENNY", "PAOLO", "RHEA", "JOHN", "CARLA", "NIÑO", "LIZA",
-    "RAMON", "GRACE", "ARVIN", "JOY", "DENNIS", "MICA", "ROLANDO", "TRISHA", "EDGAR", "BEA", "NOEL", "IVY",
-]
-LAST_NAMES = [
-    "SANTOS", "REYES", "CRUZ", "BAUTISTA", "OCAMPO", "GARCIA", "MENDOZA", "TORRES", "VILLANUEVA", "RAMOS",
-    "AQUINO", "CASTILLO", "FLORES", "DE LEON", "NAVARRO", "SALAZAR", "PASCUAL", "MERCADO", "AGUILAR", "LOPEZ",
+# Demo customers are famous artists from history, so no one mistakes them for real customers.
+CUSTOMER_NAMES = [
+    "FERNANDO AMORSOLO", "JUAN LUNA", "FELIX RESURRECCION HIDALGO", "VICENTE MANANSALA", "CARLOS BOTONG FRANCISCO",
+    "ANITA MAGSAYSAY-HO", "HERNANDO OCAMPO", "CESAR LEGASPI", "VICTORIO EDADES", "GUILLERMO TOLENTINO",
+    "NAPOLEON ABUEVA", "ANG KIUKOK", "JOSE JOYA", "FEDERICO AGUILAR ALCUAZ", "VINCENT VAN GOGH", "CLAUDE MONET",
+    "FRIDA KAHLO", "PABLO PICASSO", "LEONARDO DA VINCI", "MICHELANGELO BUONARROTI", "REMBRANDT VAN RIJN",
+    "JOHANNES VERMEER", "SALVADOR DALI", "HENRI MATISSE", "GEORGIA O'KEEFFE", "EDGAR DEGAS", "PAUL CEZANNE",
+    "GUSTAV KLIMT", "EDVARD MUNCH", "MARY CASSATT", "BERTHE MORISOT", "PIERRE-AUGUSTE RENOIR", "WASSILY KANDINSKY",
+    "PAUL GAUGUIN", "JOAN MIRÓ", "RENÉ MAGRITTE", "KATSUSHIKA HOKUSAI", "DIEGO RIVERA", "SANDRO BOTTICELLI",
+    "RAPHAEL SANZIO", "TITIAN VECELLIO", "FRANCISCO GOYA", "MARC CHAGALL", "CAMILLE PISSARRO", "ÉDOUARD MANET",
+    "AMEDEO MODIGLIANI", "ALBRECHT DÜRER",
 ]
 # Biller -> (typical bill range in pesos, share of customers)
 BILL_RANGES = {
@@ -79,13 +83,13 @@ PICK_LIST = {
 TARP_SPECS = [
     "Happy 7th Birthday, Ana!\nPink and gold, princess theme\nPhoto sent on Messenger",
     "Congratulations, Class of 2026!\nBlue and white, school logo (customer will email it)",
-    "FOR RENT - 0917 000 0000\nBig red letters, white background",
+    "FOR RENT - 0900 000 0000\nBig red letters, white background",
     "Welcome Home, Tatay!\nFamily photo on Messenger; add the date at the bottom",
-    "Sari-sari store sign: ALING NENA'S STORE\nGreen, with a basket drawing",
+    "Sari-sari store sign: AMORSOLO'S STORE\nGreen, with a basket drawing",
 ]
 # What customers asked for on their ID pictures (made up).
 ID_SPECS = [
-    "White background\nName tag: JUAN M. DELA CRUZ",
+    "White background\nName tag: JUAN LUNA",
     "Blue background, for school ID\nFix the hair a little",
     "Change to polo with collar\nWhite background, no name tag",
     "For passport: white background, no glasses, ears showing",
@@ -136,7 +140,8 @@ def account_for(rule, rng: random.Random) -> str:
 
 
 def phone(rng: random.Random) -> str:
-    return rng.choice(["0917", "0918", "0919", "0927", "0945", "0956", "0966", "0977"]) + f"{rng.randint(0, 9_999_999):07d}"
+    """Made-up mobile numbers, all 0900 000 XXXX: plainly not anyone's real number."""
+    return f"0900000{rng.randint(0, 9_999):04d}"
 
 
 def round_cash(total: float, rng: random.Random) -> float:
@@ -198,7 +203,7 @@ async def build(target: Path, days: int, rng: random.Random) -> dict:
             biller = rng.choices(billers, weights)[0]
             customers.append({
                 "biller": biller, "account": account_for(rules[biller], rng),
-                "name": f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}", "phone": phone(rng),
+                "name": rng.choice(CUSTOMER_NAMES), "phone": phone(rng),
                 "day": rng.randint(1, 28),
             })
 
@@ -374,7 +379,7 @@ async def build_register(db, today: date, customers: list, rules: dict, admin, a
             size, price = rng.choice([("2X3", 280), ("3X4", 450), ("4X6", 650), ("1X2", 300)])
             sale = await sales.create_sale(db, SaleIn(lines=[SaleLineIn(
                 kind="service", service_id=services["TARPAULIN"], description=size, unit_price=str(price))],
-                cash="1000", customer_name=f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}",
+                cash="1000", customer_name=rng.choice(CUSTOMER_NAMES),
                 tarp_specs=rng.choice(TARP_SPECS)), admin)
             await date_sale(sale, at(day))
             await db.commit()
@@ -464,17 +469,17 @@ async def build_register(db, today: date, customers: list, rules: dict, admin, a
 
 
 MESSY_ROWS = [
-    # The patterns from real spreadsheets, on made-up people: placeholders, phones that lost their 0,
-    # +63, a phone typed in a number cell, a date with a time, a charge that differs from the rule,
+    # The patterns from real spreadsheets, on made-up people (artists from history): placeholders, phones that
+    # lost their 0, +63, a phone typed in a number cell, a date with a time, a charge that differs from the rule,
     # a biller with no rule (skipped) and a repeated row (duplicate).
-    ["{d}", "8412057391", "MERALCO", "JUANA DELA PAZ", "9171234567", "1285.45", "0", "20", "1305.45", "1500", "194.55", ""],
-    ["{d}", "5401983276", "MERALCO", "PEDRO PENDUKO", "NA", "965.20", "0", "20", "985.20", "1000", "14.80", ""],
-    ["{us} 9:14:12", "30155792041", "STA MARIA WATER", "LOLA BASYANG", "+63 918 765 4321", "420.00", "0", "20", "440.00", "500", "60.00", ""],
-    ["{d}", "3015579204", "PLDT FIBER", "TOTOY MOLA", "9,191,112,222.00", "1499.00", "0", "30", "1529.00", "1600", "71.00", ""],
-    ["{d}", "0017348809123", "CONVERGE", "INDAY BADIDAY", "#N/A", "1720.00", "0", "30", "1750.00", "1800", "50.00", "#NAME?"],
-    ["{d}", "9988776655", "MERALCO", "MANG KANOR", "09175550000", "800.00", "0", "25", "825.00", "1000", "175.00", "CHARGE DIFFERS FROM RULE"],
-    ["{d}", "1234567", "UNKNOWN BILLER CO", "NO RULE YET", "09175550001", "500.00", "0", "20", "520.00", "600", "80.00", ""],
-    ["{d}", "8412057391", "MERALCO", "JUANA DELA PAZ", "9171234567", "1285.45", "0", "20", "1305.45", "1500", "194.55", ""],
+    ["{d}", "8412057391", "MERALCO", "VINCENT VAN GOGH", "9000000011", "1285.45", "0", "20", "1305.45", "1500", "194.55", ""],
+    ["{d}", "5401983276", "MERALCO", "CLAUDE MONET", "NA", "965.20", "0", "20", "985.20", "1000", "14.80", ""],
+    ["{us} 9:14:12", "30155792041", "STA MARIA WATER", "FRIDA KAHLO", "+63 900 000 0012", "420.00", "0", "20", "440.00", "500", "60.00", ""],
+    ["{d}", "3015579204", "PLDT FIBER", "JUAN LUNA", "9,000,000,013.00", "1499.00", "0", "30", "1529.00", "1600", "71.00", ""],
+    ["{d}", "0017348809123", "CONVERGE", "FERNANDO AMORSOLO", "#N/A", "1720.00", "0", "30", "1750.00", "1800", "50.00", "#NAME?"],
+    ["{d}", "9988776655", "MERALCO", "PABLO PICASSO", "09000000014", "800.00", "0", "25", "825.00", "1000", "175.00", "CHARGE DIFFERS FROM RULE"],
+    ["{d}", "1234567", "UNKNOWN BILLER CO", "NO RULE YET", "09000000015", "500.00", "0", "20", "520.00", "600", "80.00", ""],
+    ["{d}", "8412057391", "MERALCO", "VINCENT VAN GOGH", "9000000011", "1285.45", "0", "20", "1305.45", "1500", "194.55", ""],
 ]
 
 
