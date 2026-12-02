@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, FileSystemLoader
 
+from app.rights import has_right
 from app.static_version import add_version_filter
 from pos.money import fmt, peso
 
@@ -15,6 +16,7 @@ templates.env.loader = ChoiceLoader(
 templates.env.filters["peso"] = peso
 templates.env.filters["fmt"] = fmt
 templates.env.globals["timedelta"] = timedelta
+templates.env.globals["has_right"] = has_right
 add_version_filter(templates)
 
 

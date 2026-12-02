@@ -19,6 +19,7 @@ from app.models import BusinessProfile, UserAccount  # noqa: E402
 ADMIN_PHONE, ADMIN_PIN = "09171234567", "8642"
 ENCODER_PHONE, ENCODER_PIN = "09170000001", "1357"
 CUSTOMER_PHONE, CUSTOMER_PIN = "09170000002", "2468"
+ALL_RIGHTS = "load,cash_in,cash_out,bills,eod"
 
 
 class Shop:
@@ -37,9 +38,11 @@ class Shop:
                 session.refresh(row)
         return rows[0] if len(rows) == 1 else rows
 
-    def add_user(self, phone: str, pin: str, role: str, first_name: str):
+    def add_user(self, phone: str, pin: str, role: str, first_name: str, rights: str | None = None):
+        """rights: an encoder's register rights, e.g. ALL_RIGHTS (none by default, as for a new encoder)."""
         pin_hash, pin_salt = hash_pin(pin)
-        return self.add(UserAccount(first_name=first_name, last_name="TEST", phone=phone, pin_hash=pin_hash, pin_salt=pin_salt, role=role))
+        return self.add(UserAccount(first_name=first_name, last_name="TEST", phone=phone, pin_hash=pin_hash, pin_salt=pin_salt,
+                                    role=role, register_rights=rights))
 
     def sign_in(self, phone: str, pin: str):
         self.client.post("/auth/logout")

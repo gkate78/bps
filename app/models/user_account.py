@@ -19,6 +19,9 @@ class UserAccount(SQLModel, table=True):
     otp_attempts: int = Field(default=0, nullable=False)
     pin_failed_attempts: int = Field(default=0, nullable=False)
     locked_until: Optional[datetime] = Field(default=None)
+    # Register rights an encoder has been given, comma-separated (load, cash_in, cash_out, bills); none by default.
+    # Admins and the business owner have them all (app/rights.py).
+    register_rights: Optional[str] = Field(default=None, max_length=60)
 
     created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
     updated_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)

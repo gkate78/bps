@@ -10,6 +10,7 @@ from sqlmodel import select
 
 from pos.auth_adapter import User, display_name, get_current_user, page_admin, page_user, pin_matches
 from app.auth import is_business_owner
+from app import rights
 from app.controllers.bill_controller import double_payment_reminders, get_distinct_billers, open_statement, statement_left
 from pos.controllers import bill_checkout_controller as bills
 from pos.controllers import draft_controller as drafts
@@ -53,6 +54,7 @@ async def register_page(request: Request, user: User = Depends(page_user), db: A
             # Personal bills: admins and the business owner, as on the entry form.
             "bills_personal": user.role == "admin" or await is_business_owner(db, user.id),
             "low_stock": await stock_controller.low_stock(db),
+            "rights": await rights.rights_for(db, user),
         },
     )
 
@@ -143,8 +145,15 @@ async def suggest_mobile(q: str = Query(""), _: User = Depends(get_current_user)
     return await suggest.mobiles(db, q)
 
 
+LINE_RIGHTS = {"load": "load", "cash_in": "cash_in", "cash_out": "cash_out", "bill": "bills"}
+
+
 @router.post("/api/sales")
 async def create_sale(data: SaleIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    needed = {LINE_RIGHTS[line.kind] for line in data.lines if line.kind in LINE_RIGHTS}
+    if (data.amount_sent or "").strip():
+        needed.add("cash_out")  # paid by GCash/Maya with extra sent: the extra is a cash-out
+    await rights.require(db, user, needed)
     try:
         sale = await sales.create_sale(db, data, user)
     except sales.PosError as exc:
@@ -217,6 +226,7 @@ async def bill_quote(
 @router.post("/api/bills")
 async def checkout_bills(data: BillsCheckoutIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Several bills paid together; each is saved to bill_records like one from the entry form."""
+    await rights.require(db, user, {"bills"})
     try:
         result = await bills.checkout(db, data, user)
     except sales.PosError as exc:
@@ -229,6 +239,7 @@ async def checkout_bills(data: BillsCheckoutIn, user: User = Depends(get_current
 async def create_wallet_txn(
     data: WalletTxnIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
+    await rights.require(db, user, {data.kind})
     try:
         txn = await sales.create_wallet_txn(db, data, user)
     except sales.PosError as exc:

@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 
 from app.models import BillerRule
-from tests.conftest import ENCODER_PHONE, ENCODER_PIN
+from tests.conftest import ALL_RIGHTS, ENCODER_PHONE, ENCODER_PIN
 
 TODAY = date.today()
 GLOBE, GCASH = 1, 1
@@ -53,7 +53,7 @@ def test_personal_bill_has_no_service_charge(shop):
 
 def test_only_admins_can_enter_personal_transactions(shop):
     shop.add(BillerRule(biller="MERALCO", service_charge=15))
-    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA")
+    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA", rights=ALL_RIGHTS)
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
     client = shop.client
     assert client.post("/api/records", json=new_bill(personal="paid")).status_code == 403

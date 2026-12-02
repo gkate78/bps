@@ -173,6 +173,39 @@
     </div>
 </section>
 
+<section class="panel" id="encoder-access">
+    <div class="panel-head">
+        <h2>Encoder Access</h2>
+    </div>
+    <p class="status-text">Every encoder can ring up shop sales. Tick what else each one may do at the register: loads, GCash/Maya cash-ins and cash-outs, bills,
+        and End of day. End of day goes to one encoder at a time, the one with the cash drawer: giving it to someone takes it from whoever had it.
+        Nothing is ticked for a new encoder. Admins and the business owner can do everything. Add or remove encoders in Records → Users.</p>
+    {% if encoders %}
+    <div class="table-scroll">
+        <table class="display users-grid" style="width:100%;">
+            <thead><tr><th>Encoder</th><th>Allowed</th></tr></thead>
+            <tbody>
+                {% for e in encoders %}
+                <tr>
+                    <td>{{ e.user.first_name }} {{ e.user.last_name }} <span class="status-text mono">{{ e.user.phone }}</span></td>
+                    <td>
+                        <form method="post" action="/admin/settings/encoders/{{ e.user.id }}/rights" class="inline-form">
+                            {% for key, label in register_rights.items() %}
+                            <label class="inline-check"><input type="checkbox" name="{{ key }}" value="1" {{ 'checked' if key in e.rights }}> {{ label }}</label>
+                            {% endfor %}
+                            <button type="submit" class="btn btn-secondary">Save</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="status-text">No encoders yet.</p>
+    {% endif %}
+</section>
+
 <section class="panel" id="payment-channels">
     <div class="panel-head">
         <h2>Other Payment Channels</h2>

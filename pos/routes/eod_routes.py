@@ -2,9 +2,10 @@ from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import rights
 from pos.auth_adapter import User, display_name, get_current_user, page_user
 from pos.controllers import eod_controller as eod
 from pos.controllers import gsheets_controller as gsheets
@@ -27,6 +28,8 @@ def _day(value: Optional[str]) -> date:
 async def eod_page(
     request: Request, day: Optional[str] = None, user: User = Depends(page_user), db: AsyncSession = Depends(get_db)
 ):
+    if not await rights.rights_for(db, user) >= {"eod"}:
+        return RedirectResponse(url="/pos", status_code=303)  # End of day is for the encoder with the cash drawer
     # Encoders do today's closing count only; admins can open any day.
     report = await eod.eod_report(db, _day(day) if user.role == "admin" else date.today())
     users = {}
@@ -57,6 +60,7 @@ async def save_eod(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await rights.require(db, user, {"eod"})
     is_admin = user.role == "admin"
     if not is_admin and _day(day) != date.today():
         raise HTTPException(status_code=403, detail="Only an admin can change another day's count")
@@ -74,6 +78,7 @@ async def save_eod(
 async def add_movement(
     day: str, request: Request, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
+    await rights.require(db, user, {"eod"})
     if user.role != "admin" and _day(day) != date.today():
         raise HTTPException(status_code=403, detail="Only an admin can change another day's count")
     try:
@@ -88,6 +93,7 @@ async def hand_over_drawer(
     day: str, request: Request, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """The outgoing cashier counts the drawer; the reliever's shift starts from that count."""
+    await rights.require(db, user, {"eod"})
     try:
         handover = await eod.add_handover(db, _day(day), await request.json(), user)
     except PosError as exc:

@@ -34,8 +34,6 @@ from app.controllers.bill_controller import (
     bill_payments,
     delete_bill_payment,
     payments_summary,
-    ROUTING_URGENT_WINDOW_DAYS,
-    decide_payment_channel,
     get_biller_account_digits,
     create_record,
     datatable_query,
@@ -48,7 +46,6 @@ from app.controllers.bill_controller import (
     list_customers,
     get_distinct_billers,
     get_record,
-    has_active_biller_rule,
     import_csv_records,
     insights_summary,
     amount_review_report,
@@ -71,6 +68,7 @@ from app.models import BillerRule, BillRecord, BusinessProfile, RecordAuditLog, 
 from app.biller_categories import CATEGORIES as BILLER_CATEGORIES, guess_category, normalize_category
 from app.controllers import smwd_controller as smwd
 from app.controllers.bill_controller import _stamp_settled as stamp_settled
+from app.rights import RIGHTS as REGISTER_RIGHTS
 from app.services import get_confirmation_service
 from app.services.confirmation_service import comms_enabled
 
@@ -944,6 +942,8 @@ async def admin_settings_page(
             "receipt_show_footer": bool(profile.receipt_show_footer) if profile else True,
             "biller_rules": biller_rules,
             "payment_channels": await list_payment_channels(db, active_only=False),
+            "encoders": await _encoders_with_rights(db),
+            "register_rights": REGISTER_RIGHTS,
             "biller_categories": BILLER_CATEGORIES,
             "error": request.query_params.get("error", "").strip(),
             "success": request.query_params.get("success", "").strip(),
@@ -1529,6 +1529,58 @@ async def delete_biller_rule(
     return RedirectResponse(url="/admin/settings?success=Biller+rule+deleted", status_code=303)
 
 
+async def _encoders_with_rights(db: AsyncSession) -> list[dict]:
+    from app import rights
+
+    users = (await db.execute(
+        select(UserAccount).where(UserAccount.role == "encoder").order_by(UserAccount.first_name, UserAccount.last_name)
+    )).scalars().all()
+    return [{"user": u, "rights": rights.parse(u.register_rights)} for u in users]
+
+
+@router.post("/admin/settings/encoders/{encoder_id}/rights", include_in_schema=False)
+async def save_encoder_rights(
+    encoder_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    """Which of load, cash-in, cash-out and bills this encoder may do at the register (ticked = allowed)."""
+    from app import rights
+
+    user = await db.get(UserAccount, encoder_id)
+    if user is None or user.role != "encoder":
+        return RedirectResponse(url="/admin/settings?error=Encoder+not+found#encoder-access", status_code=303)
+    form = await request.form()
+    before = user.register_rights or "-"
+    given = {r for r in rights.RIGHTS if form.get(r)}
+    user.register_rights = rights.to_text(given)
+    user.updated_at = datetime.utcnow()
+    db.add(user)
+    await _log_record_audit(db, action="encoder_rights", status="success", current_user=current_user,
+                            detail=f"user_id={user.id}, before={before}, after={user.register_rights or '-'}"[:255])
+    # End of day goes to one encoder at a time: whoever had it before loses it.
+    moved_from = []
+    for right in rights.ONE_AT_A_TIME & given:
+        others = (await db.execute(
+            select(UserAccount).where(UserAccount.role == "encoder", UserAccount.id != user.id)
+        )).scalars().all()
+        for other in others:
+            theirs = rights.parse(other.register_rights)
+            if right in theirs:
+                other.register_rights = rights.to_text(theirs - {right})
+                other.updated_at = datetime.utcnow()
+                db.add(other)
+                moved_from.append(f"{other.first_name} {other.last_name}".strip())
+                await _log_record_audit(db, action="encoder_rights", status="success", current_user=current_user,
+                                        detail=f"user_id={other.id}, removed={right} (given to user_id={user.id})"[:255])
+    await db.commit()
+    message = f"{user.first_name} {user.last_name}".strip() + " saved"
+    if moved_from:
+        message += f". End of day moved from {', '.join(moved_from)}"
+    return RedirectResponse(url=f"/admin/settings?success={quote_plus(message)}#encoder-access", status_code=303)
+
+
 @router.post("/admin/settings/encoders/{encoder_id}/remove", include_in_schema=False)
 async def remove_encoder_role(
     encoder_id: int,
@@ -1576,7 +1628,6 @@ async def entry_form_page(
             "biller_late_charges": await get_biller_late_charges(db),
             "biller_account_digits": await get_biller_account_digits(db),
             "biller_account_formats": await get_biller_account_formats(db),
-            "routing_urgent_window_days": ROUTING_URGENT_WINDOW_DAYS,
             "current_user": current_user,
             "show_admin_records_link": show_admin_records_link,
         },
@@ -1749,25 +1800,6 @@ async def list_biller_charges(
     _: UserAccount = Depends(require_data_entry_access),
 ):
     return {"biller_charges": await get_biller_charges(db)}
-
-
-@router.get("/api/routing/decision")
-async def get_routing_decision(
-    biller: str = Query(..., min_length=1),
-    total: float = Query(default=0),
-    due_date: Optional[date] = Query(default=None),
-    online_available: bool = Query(default=True),
-    db: AsyncSession = Depends(get_db),
-    _: UserAccount = Depends(require_data_entry_access),
-):
-    decision = await decide_payment_channel(
-        db,
-        biller=biller,
-        total=total,
-        due_date=due_date,
-        online_available=online_available,
-    )
-    return decision
 
 
 @router.get("/api/customers/lookup")
@@ -2037,6 +2069,9 @@ async def create_record_endpoint(
     db: AsyncSession = Depends(get_db),
     current_user: UserAccount = Depends(require_data_entry_access),
 ):
+    from app import rights
+
+    await rights.require(db, current_user, {"bills"})
     record = await create_record(db, await prepare_new_record(db, payload, current_user))
     await finish_new_record(db, record, current_user)
     return record

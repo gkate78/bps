@@ -2,7 +2,6 @@ import csv
 import io
 import json
 import math
-import os
 import re
 import secrets
 from datetime import date, datetime, timedelta
@@ -19,8 +18,6 @@ from app.models.bill_record_import_raw import BillRecordImportRaw
 from app.models.bill_record import BillRecord
 from app.models.bill_payment import BillPayment
 from app.models.customer import Customer
-
-ROUTING_URGENT_WINDOW_DAYS = max(0, int(os.getenv("ROUTING_URGENT_WINDOW_DAYS", "3")))
 
 
 def _parse_date(value: str | None) -> Optional[date]:
@@ -341,35 +338,6 @@ async def has_active_biller_rule(db: AsyncSession, biller: str) -> bool:
         .limit(1)
     )
     return result.scalar_one_or_none() is not None
-
-
-async def decide_payment_channel(
-    db: AsyncSession,
-    *,
-    biller: str,
-    total: float,
-    due_date: Optional[date],
-    online_available: bool = True,
-) -> dict:
-    """
-    Decide suggested payment channel (ONLINE or BRANCH_MANUAL) using:
-    - active biller rule as routing prerequisite
-    - urgency window (due within N days, including overdue) with online priority
-    - non-urgent default to branch/manual
-    """
-    key = _normalized_biller_key(biller)
-    if not key or not await has_active_biller_rule(db, key):
-        return {"channel": "BRANCH_MANUAL", "reason": "NO_ACTIVE_BILLER_RULE", "policy": None}
-    if not online_available:
-        return {"channel": "BRANCH_MANUAL", "reason": "ONLINE_UNAVAILABLE", "policy": None}
-
-    today = date.today()
-    if due_date is not None:
-        urgent_until = today + timedelta(days=ROUTING_URGENT_WINDOW_DAYS)
-        if due_date <= urgent_until:
-            return {"channel": "ONLINE", "reason": "URGENT_DUE_DATE_ONLINE_PRIORITY", "policy": None}
-
-    return {"channel": "BRANCH_MANUAL", "reason": "NON_URGENT_DEFAULT_BRANCH", "policy": None}
 
 
 def _compute_charge(biller: str, bill_amount: float, charge_map: dict[str, float]) -> float:

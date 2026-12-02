@@ -90,7 +90,7 @@ def test_migration_from_pesos_to_centavos_and_back(tmp_path):
                         (84316, 85816, 4184, 200001, 83716),   # Bayad: − 6.00 rebate
                         (29, 29, 0, None, None)]               # not paid to the biller yet
         assert conn.execute("SELECT service_charge_cents, system_charge_cash_cents FROM biller_rules").fetchone() == (1500, 250)
-        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0002_money_in_centavos",)
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0003_register_rights",)
     assert len(list((tmp_path / "backups").glob("old-before-migration-*.db"))) == 1
     assert database_state(url) == "managed"
     run_migrations(url, str(db), "managed")  # nothing left to do: no second backup

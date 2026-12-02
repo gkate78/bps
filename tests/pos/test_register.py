@@ -1,5 +1,5 @@
 """The shop register inside BPS: sales, loading, GCash/Maya, job orders, voids, summary, settings."""
-from tests.conftest import ADMIN_PHONE, ADMIN_PIN, CUSTOMER_PHONE, CUSTOMER_PIN, ENCODER_PHONE, ENCODER_PIN
+from tests.conftest import ALL_RIGHTS, ADMIN_PHONE, ADMIN_PIN, CUSTOMER_PHONE, CUSTOMER_PIN, ENCODER_PHONE, ENCODER_PIN
 
 
 def test_signed_out_and_customers_are_kept_out(shop):
@@ -293,7 +293,7 @@ def test_encoders_see_only_their_own_sales(shop):
     line = {"kind": "service", "service_id": i["PRINTING"], "qty": 1, "unit_price": "5"}
     admin_sale = client.post("/pos/api/sales", json={"lines": [line], "cash": "5"}).json()
 
-    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA")
+    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA", rights=ALL_RIGHTS)
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
     own_sale = client.post("/pos/api/sales", json={"lines": [line], "cash": "5"}).json()
     own_txn = client.post(
@@ -315,7 +315,7 @@ def test_only_admins_void_and_voids_drop_from_totals(shop):
     client = shop.client
     i = ids()
     # a BPS encoder works the register as a cashier
-    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA")
+    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA", rights=ALL_RIGHTS)
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
     assert client.get("/pos").status_code == 200
     assert client.get("/pos/settings", follow_redirects=False).status_code == 403

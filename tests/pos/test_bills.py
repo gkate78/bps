@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from sqlmodel import Session, select
 
 from app.models import BillerRule, BillRecord
-from tests.conftest import ENCODER_PHONE, ENCODER_PIN
+from tests.conftest import ALL_RIGHTS, ENCODER_PHONE, ENCODER_PIN
 
 TODAY = date.today()
 DUE = (TODAY + timedelta(days=5)).isoformat()
@@ -128,7 +128,7 @@ def test_personal_bills_at_the_register(shop):
     for record in saved(shop):
         assert record.personal == "shop" and record.charge == 0 and record.cash == 0 and record.payment_method is None
 
-    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA")
+    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA", rights=ALL_RIGHTS)
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
     r = shop.client.post("/pos/api/bills", json={"bills": [bill(account="1111111111")], "personal": "paid", "cash": "1000"})
     assert r.status_code == 400 and "admin" in r.json()["detail"]
@@ -325,3 +325,12 @@ def test_rounding_down_on_the_total_with_exact_cash(shop):
     today = date.today().isoformat()
     r = client.post(f"/pos/api/eod/{today}", json={"opening_cash": "0", "counted_cash": "2001", "wallets": []})
     assert r.json() == {"expected_cash_cents": 200_100, "difference_cents": 0}
+
+
+def test_encoders_start_at_the_registers_bills_tab(shop):
+    from tests.conftest import ENCODER_PHONE, ENCODER_PIN
+
+    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA")
+    shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
+    r = shop.client.get("/dashboard", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/pos?tab=bills"

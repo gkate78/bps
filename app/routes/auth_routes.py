@@ -941,6 +941,13 @@ async def logout(request: Request):
     return RedirectResponse(url="/auth/signin", status_code=303)
 
 
+def _bill_entry_url() -> str:
+    """Encoders start where bills are entered: the register's Bills tab when the register is on, else the entry form."""
+    from pos import pos_enabled
+
+    return "/pos?tab=bills" if pos_enabled() else "/entry/form"
+
+
 @router.get("/dashboard", include_in_schema=False)
 async def dashboard(
     db: AsyncSession = Depends(get_db),
@@ -954,7 +961,7 @@ async def dashboard(
     if await is_business_owner(db, current_user.id):
         return RedirectResponse(url="/admin/records", status_code=303)
     if current_user.role == "encoder":
-        return RedirectResponse(url="/entry/form", status_code=303)
+        return RedirectResponse(url=_bill_entry_url(), status_code=303)
     return RedirectResponse(url="/customer/dashboard", status_code=303)
 
 
@@ -972,7 +979,7 @@ async def customer_dashboard(
     if await is_business_owner(db, current_user.id):
         return RedirectResponse(url="/admin/records", status_code=303)
     if current_user.role == "encoder":
-        return RedirectResponse(url="/entry/form", status_code=303)
+        return RedirectResponse(url=_bill_entry_url(), status_code=303)
 
     selected_account = str(request.query_params.get("account", "")).strip().upper()
     selected_biller = str(request.query_params.get("biller", "")).strip().upper()

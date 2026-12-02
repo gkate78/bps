@@ -3,11 +3,12 @@
 {% block content %}
 <div class="tabs" role="tablist">
     <button type="button" class="tab on" data-tab="shop" role="tab">Shop sale</button>
-    <button type="button" class="tab" data-tab="wallet" role="tab">GCash / Maya cash-in · cash-out</button>
-    <button type="button" class="tab" data-tab="bills" role="tab">Bills payment</button>
+    {% if 'cash_in' in rights or 'cash_out' in rights %}<button type="button" class="tab" data-tab="wallet" role="tab">GCash / Maya {{ 'cash-in · cash-out' if 'cash_in' in rights and 'cash_out' in rights else ('cash-in' if 'cash_in' in rights else 'cash-out') }}</button>{% endif %}
+    {% if 'bills' in rights %}<button type="button" class="tab" data-tab="bills" role="tab">Bills payment</button>{% endif %}
 </div>
 
 <div id="notice" class="alert" hidden></div>
+<script>window.POS_RIGHTS = {{ rights | list | tojson }};</script>
 {% if low_stock %}
 <div class="alert alert-warn">Running low: {% for m in low_stock %}<strong>{{ m.name }}</strong> ({{ '%g' % (m.stock_qty | round(2)) }} left){{ ", " if not loop.last }}{% endfor %}.{% if user.role == 'admin' %} <a href="/pos/stock">Stock</a>{% endif %}</div>
 {% endif %}
@@ -26,10 +27,10 @@
             {% for s in services %}
             <button type="button" class="svc-btn" data-service-id="{{ s.id }}" data-name="{{ s.name }}">{{ s.name }}</button>
             {% endfor %}
-            <button type="button" class="svc-btn svc-load" data-load="1">LOAD</button>
-            <button type="button" class="svc-btn svc-load" data-cashin="1">CASH-IN</button>
-            <button type="button" class="svc-btn svc-load" data-cashout="1">CASH-OUT</button>
-            <button type="button" class="svc-btn svc-load" data-bill="1">BILL</button>
+            {% if 'load' in rights %}<button type="button" class="svc-btn svc-load" data-load="1">LOAD</button>{% endif %}
+            {% if 'cash_in' in rights %}<button type="button" class="svc-btn svc-load" data-cashin="1">CASH-IN</button>{% endif %}
+            {% if 'cash_out' in rights %}<button type="button" class="svc-btn svc-load" data-cashout="1">CASH-OUT</button>{% endif %}
+            {% if 'bills' in rights %}<button type="button" class="svc-btn svc-load" data-bill="1">BILL</button>{% endif %}
         </div>
 
         <form id="serviceEditor" class="editor" hidden autocomplete="off">
@@ -217,7 +218,7 @@
             <div id="walletPayBlock" class="stack" hidden>
                 <div class="quote" id="walletPayHint"></div>
                 <label>Reference no. <span class="muted" id="payRefOptional" hidden>(optional)</span> <input type="text" id="payRef" maxlength="60"></label>
-                <label id="paySentField">Amount sent ₱ <span class="muted">(only if the customer also cashes out)</span> <input type="text" id="paySent" inputmode="decimal"></label>
+                <label id="paySentField" {{ 'hidden' if 'cash_out' not in rights }}>Amount sent ₱ <span class="muted">(only if the customer also cashes out)</span> <input type="text" id="paySent" inputmode="decimal"></label>
                 <label id="payMobileField" hidden>Customer mobile no. <span class="muted">(for the cash-out)</span> <input type="tel" id="payMobile" maxlength="11" inputmode="numeric" placeholder="09XXXXXXXXX"></label>
                 <div class="quote big" id="payCashOut" hidden></div>
             </div>
@@ -236,8 +237,8 @@
         <div class="field">
             <span class="field-label">Type</span>
             <div class="choice big">
-                <label class="pill"><input type="radio" name="kind" value="cash_in" checked> Cash-in</label>
-                <label class="pill"><input type="radio" name="kind" value="cash_out"> Cash-out</label>
+                <label class="pill" {{ 'hidden' if 'cash_in' not in rights }}><input type="radio" name="kind" value="cash_in" {{ 'checked' if 'cash_in' in rights or 'cash_out' not in rights }}> Cash-in</label>
+                <label class="pill" {{ 'hidden' if 'cash_out' not in rights }}><input type="radio" name="kind" value="cash_out" {{ 'checked' if 'cash_out' in rights and 'cash_in' not in rights }}> Cash-out</label>
             </div>
         </div>
         <div class="field">

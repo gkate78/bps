@@ -2,7 +2,7 @@
 from datetime import date, datetime, timedelta
 
 from app.models import BillRecord
-from tests.conftest import ADMIN_PHONE, ADMIN_PIN, ENCODER_PHONE, ENCODER_PIN
+from tests.conftest import ALL_RIGHTS, ADMIN_PHONE, ADMIN_PIN, ENCODER_PHONE, ENCODER_PIN
 
 TODAY = date.today()
 
@@ -121,7 +121,7 @@ def test_encoder_does_a_blind_closing_count(shop):
     # the admin sets the starting cash and the GCash opening balance
     client.post(f"/pos/api/eod/{day}", json={"opening_cash": "1000", "wallets": [{"wallet_id": 1, "opening": "2000"}]})
 
-    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA")
+    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA", rights=ALL_RIGHTS)
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
     assert client.get("/pos/summary", follow_redirects=False).status_code == 403
     page = client.get("/pos/eod").text
@@ -157,7 +157,7 @@ def test_drawer_handover_splits_the_day_into_shifts(shop):
     client.post(f"/pos/api/eod/{day}", json={"opening_cash": "1000", "wallets": [{"wallet_id": 1, "opening": "2000"}]})
 
     # ANA's shift: a ₱100 sale, then she hands over ₱10 short and GCash ₱10 short
-    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA")
+    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA", rights=ALL_RIGHTS)
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
     client.post("/pos/api/sales", json={"lines": [{**printing, "unit_price": "100"}], "cash": "100"})
     assert client.post(f"/pos/api/eod/{day}/handover", json={"counted_cash": ""}).status_code == 400
@@ -175,7 +175,7 @@ def test_drawer_handover_splits_the_day_into_shifts(shop):
     assert client.post("/pos/api/handovers/1/void").status_code == 403
 
     # the reliever's shift starts from ANA's count
-    shop.add_user("09170000003", ENCODER_PIN, "encoder", "BEN")
+    shop.add_user("09170000003", ENCODER_PIN, "encoder", "BEN", rights=ALL_RIGHTS)
     shop.sign_in("09170000003", ENCODER_PIN)
     page = client.get("/pos/eod").text
     assert "Shift 2 started" in page and "with ₱1,090.00 counted by ANA" in page

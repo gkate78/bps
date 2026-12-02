@@ -764,7 +764,7 @@
         const choice = payChoice();
         const byWallet = choice.value !== "cash";
         const bank = isBank(choice);
-        $("paySentField").hidden = bank;
+        $("paySentField").hidden = bank || !(window.POS_RIGHTS || []).includes("cash_out");
         $("payRefOptional").hidden = !bank;
         if (bank) {
             $("paySent").value = "";
@@ -1406,7 +1406,11 @@
     async function restoreDraft() {
         const saved = await savedDrafts();
         const drafts = saved.drafts || {};
-        const kinds = ["bills", "wallet", "sale"].filter((kind) => drafts[kind]); // the shop sale's tab last
+        // The shop sale's tab last; a draft for a tab this cashier no longer has (rights taken away) is left out.
+        const tabOf = { bills: "bills", wallet: "wallet", sale: "shop" };
+        const kinds = ["bills", "wallet", "sale"].filter(
+            (kind) => drafts[kind] && document.querySelector(`.tab[data-tab="${tabOf[kind]}"]`),
+        );
         for (const kind of kinds) {
             sent[kind] = JSON.stringify(drafts[kind]);
             try {
@@ -1454,7 +1458,7 @@
     if (fromUrl.get("customer_name") || fromUrl.get("customer_phone")) {
         shopSaleFor(fromUrl.get("customer_name"), fromUrl.get("customer_phone"));
         history.replaceState(null, "", "/pos");
-    } else if (fromUrl.get("tab") === "bills") {
+    } else if (fromUrl.get("tab") === "bills" && document.querySelector('.tab[data-tab="bills"]')) {
         showTab("bills");
         window.registerBills?.focus();
         history.replaceState(null, "", "/pos");

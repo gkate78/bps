@@ -9,7 +9,7 @@ Operations-first billing and payment admin app for small businesses.
 BPS helps teams manage bill records end-to-end: encode customer bills, process settlement updates, track cash/online channels, and run daily reconciliation with audit-ready history.
 
 ## Core Capabilities
-- **Auth and roles**: phone + 4-digit PIN, OTP signup verification, PIN reset, lockout policy, auth logs, role-based routing (`admin`, `encoder`, `customer`)
+- **Auth and roles**: phone + 4-digit PIN, OTP signup verification, PIN reset, lockout policy, auth logs, role-based routing (`admin`, `encoder`, `customer`); **Encoder access** (Admin Settings): each encoder does shop sales, and loads, GCash/Maya cash-ins, cash-outs, bills and End of day only once the admin ticks them (End of day goes to one encoder at a time, the one with the cash drawer) (none by default; admins and the business owner can do everything; checked on every save, hidden on the register)
 - **My Transactions** (button next to Save/Print/Clear on the entry form): each encoder sees the payments they entered (today by default, with a date range), their payment count and total collected, and can reprint receipts; based on `created_by_user_id`, which later admin edits don't change
 - **Record operations**: create/edit/delete bill records, searchable/paginated table, due-status/date filters, duplicate prevention (`txn_date + account + biller + amount`)
 - **Payment tracking**: separate `confirmation_reference` and `payment_reference`, explicit `payment_channel`, and operator tracking through `processed_by_user_id`
@@ -142,7 +142,6 @@ export OTP_TTL_SECONDS=300
 export PIN_MAX_FAILED_ATTEMPTS=5
 export PIN_LOCKOUT_MINUTES=15
 export PIN_WEAK_LIST=0000,1111,1234,4321
-export ROUTING_URGENT_WINDOW_DAYS=3
 export COMMS_ENABLED=0   # customer SMS confirmations: off until a provider is set up (1 = on)
 export COMMS_PROVIDER=local
 export COMMS_DEFAULT_CHANNEL=sms
