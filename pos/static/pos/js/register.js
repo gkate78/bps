@@ -1458,9 +1458,9 @@
     if (fromUrl.get("customer_name") || fromUrl.get("customer_phone")) {
         shopSaleFor(fromUrl.get("customer_name"), fromUrl.get("customer_phone"));
         history.replaceState(null, "", "/pos");
-    } else if (fromUrl.get("tab") === "bills" && document.querySelector('.tab[data-tab="bills"]')) {
-        showTab("bills");
-        window.registerBills?.focus();
+    } else if (fromUrl.get("tab") === "bills") {
+        // Old links to the Bills payment tab (removed): bills are added with BILL in the shop sale.
+        if (document.querySelector(".svc-btn[data-bill]")) document.querySelector(".svc-btn[data-bill]").click();
         history.replaceState(null, "", "/pos");
     }
 

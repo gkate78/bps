@@ -942,10 +942,10 @@ async def logout(request: Request):
 
 
 def _bill_entry_url() -> str:
-    """Encoders start where bills are entered: the register's Bills tab when the register is on, else the entry form."""
+    """Encoders start at the register when it's on, else at the bill entry form."""
     from pos import pos_enabled
 
-    return "/pos?tab=bills" if pos_enabled() else "/entry/form"
+    return "/pos" if pos_enabled() else "/entry/form"
 
 
 @router.get("/dashboard", include_in_schema=False)

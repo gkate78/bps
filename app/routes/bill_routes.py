@@ -1612,8 +1612,8 @@ async def entry_form_page(
     if current_user.role not in {"admin", "encoder"}:
         return RedirectResponse(url="/customer/dashboard", status_code=303)
     if templates.env.globals.get("pos_enabled"):
-        # In the shop, bills are entered in the register's Bills tab (several bills, one payment).
-        return RedirectResponse(url="/pos?tab=bills", status_code=303)
+        # In the shop, bills are entered in the register (BILL in the shop sale).
+        return RedirectResponse(url="/pos", status_code=303)
 
     billers = await get_distinct_billers(db)
     show_admin_records_link = current_user.role == "admin" or await is_business_owner(

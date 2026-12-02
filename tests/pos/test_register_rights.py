@@ -22,7 +22,7 @@ def test_a_new_encoder_does_shop_sales_only(shop):
     assert c.post("/pos/api/wallet-txns", json={**CASH_IN, "kind": "cash_out", "reference": "r2"}).status_code == 403
     assert c.post("/pos/api/bills", json={"bills": [BILL], "cash": "1100"}).status_code == 403
     page = c.get("/pos").text
-    for hidden in ('data-tab="bills"', 'data-tab="wallet"', "data-load=", "data-cashin=", "data-cashout=", "data-bill="):
+    for hidden in ('data-tab="wallet"', "data-load=", "data-cashin=", "data-cashout=", "data-bill="):
         assert hidden not in page
 
     # The admin turns on load and cash-in only.
@@ -39,7 +39,7 @@ def test_a_new_encoder_does_shop_sales_only(shop):
     assert c.post("/pos/api/wallet-txns", json={**CASH_IN, "kind": "cash_out", "reference": "r3"}).status_code == 403
     assert c.post("/pos/api/bills", json={"bills": [BILL], "cash": "1100"}).status_code == 403
     page = c.get("/pos").text
-    assert "data-load=" in page and 'data-tab="wallet"' in page and "data-cashout=" not in page and 'data-tab="bills"' not in page
+    assert "data-load=" in page and 'data-tab="wallet"' in page and "data-cashout=" not in page and "data-bill=" not in page
 
 
 def test_admins_can_do_everything(shop):
@@ -47,7 +47,7 @@ def test_admins_can_do_everything(shop):
     c = shop.client  # signed in as the admin
     assert c.post("/pos/api/sales", json={"lines": [{**LOAD, "network_id": i["GLOBE"], "wallet_id": i["GCASH"]}], "cash": "100"}).status_code == 200
     page = c.get("/pos").text
-    assert 'data-tab="bills"' in page and 'data-tab="wallet"' in page
+    assert "data-bill=" in page and 'data-tab="wallet"' in page
 
 
 def test_end_of_day_is_for_one_encoder_at_a_time(shop):

@@ -4,7 +4,6 @@
 <div class="tabs" role="tablist">
     <button type="button" class="tab on" data-tab="shop" role="tab">Shop sale</button>
     {% if 'cash_in' in rights or 'cash_out' in rights %}<button type="button" class="tab" data-tab="wallet" role="tab">GCash / Maya {{ 'cash-in · cash-out' if 'cash_in' in rights and 'cash_out' in rights else ('cash-in' if 'cash_in' in rights else 'cash-out') }}</button>{% endif %}
-    {% if 'bills' in rights %}<button type="button" class="tab" data-tab="bills" role="tab">Bills payment</button>{% endif %}
 </div>
 
 <div id="notice" class="alert" hidden></div>
@@ -291,7 +290,8 @@
         </div>
     </div>
 </section>
-<!-- Bills payment: several bills, any billers, one payment. Each bill is saved to the bills records. -->
+<!-- The bill form's home: bills are added with BILL in the shop sale, which borrows this form (bills.js).
+     The Bills payment tab that used it on its own was removed (BPS-300); the section stays hidden. -->
 <section id="tab-bills" class="register" hidden>
     <form id="billEditor" class="panel" autocomplete="off">
         <h2>Add bill</h2>

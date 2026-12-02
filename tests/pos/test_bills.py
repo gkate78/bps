@@ -155,10 +155,11 @@ def test_bill_quote(shop):
 def test_entry_form_moves_to_the_register(shop):
     client = shop.client
     r = client.get("/entry/form", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/pos?tab=bills"
+    assert r.status_code == 303 and r.headers["location"] == "/pos"
     page = client.get("/pos").text
-    assert 'id="tab-bills"' in page and 'data-tab="bills"' in page
-    assert "/pos?tab=bills" in client.get("/admin/records").text
+    # Bills are added with BILL in the shop sale; the Bills payment tab is gone (its form stays, hidden, for BILL).
+    assert 'data-bill="1"' in page and 'id="billEditor"' in page and 'data-tab="bills"' not in page
+    assert 'href="/pos" class="btn btn-primary">Add Record' in client.get("/admin/records").text
 
     parked = client.post("/pos/api/parked", json={"kind": "bills", "label": "kate", "summary": "1 bill: MERALCO",
                                                    "total_cents": 101_500, "data": {"bills": []}})
@@ -327,10 +328,10 @@ def test_rounding_down_on_the_total_with_exact_cash(shop):
     assert r.json() == {"expected_cash_cents": 200_100, "difference_cents": 0}
 
 
-def test_encoders_start_at_the_registers_bills_tab(shop):
+def test_encoders_start_at_the_register(shop):
     from tests.conftest import ENCODER_PHONE, ENCODER_PIN
 
     shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA")
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
     r = shop.client.get("/dashboard", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/pos?tab=bills"
+    assert r.status_code == 303 and r.headers["location"] == "/pos"
