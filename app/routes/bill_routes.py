@@ -59,8 +59,6 @@ from app.controllers.bill_controller import (
     ImportFormatError,
     NoActiveBillerRulesError,
     reconciliation_report_summary,
-    reconciliation_by_user_summary,
-    reconciliation_summary,
     records_kpi_summary,
     update_record,
     upsert_customer_from_record,
@@ -189,7 +187,6 @@ class RecordCreate(BaseModel):
     cp_number: str = Field(default="", max_length=11)
     bill_amt: float = 0
     late_charge: float = 0
-    amt2: Optional[float] = None
     charge: float = 0
     total: float = 0
     cash: float = 0
@@ -218,7 +215,6 @@ class RecordUpdate(BaseModel):
     cp_number: Optional[str] = Field(default=None, max_length=11)
     bill_amt: Optional[float] = None
     late_charge: Optional[float] = None
-    amt2: Optional[float] = None
     charge: Optional[float] = None
     total: Optional[float] = None
     cash: Optional[float] = None
@@ -671,23 +667,13 @@ async def admin_processing_redirect(
         return RedirectResponse(url="/auth/signin", status_code=303)
     if current_user.role != "admin" and not await is_business_owner(db, current_user.id):
         return RedirectResponse(url="/customer/dashboard", status_code=303)
-    return RedirectResponse(url="/admin/reconciliation", status_code=303)
+    return RedirectResponse(url="/admin/records", status_code=303)
 
 
-@router.get("/admin/reconciliation", response_class=HTMLResponse, include_in_schema=False)
-async def admin_reconciliation_page(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user: Optional[UserAccount] = Depends(get_current_user_optional),
-):
-    if not current_user:
-        return RedirectResponse(url="/auth/signin", status_code=303)
-    if current_user.role != "admin" and not await is_business_owner(db, current_user.id):
-        return RedirectResponse(url="/customer/dashboard", status_code=303)
-    return templates.TemplateResponse(
-        "processing.html",
-        {"request": request, "current_user": current_user},
-    )
+@router.get("/admin/reconciliation", include_in_schema=False)
+async def admin_reconciliation_redirect():
+    """The old Reconciliation page was removed (End of day and Records cover it); old links open Records."""
+    return RedirectResponse(url="/admin/records", status_code=303)
 
 
 @router.get("/admin/reports", response_class=HTMLResponse, include_in_schema=False)
@@ -729,20 +715,7 @@ async def admin_database_page(
             if start_idx <= end_idx:
                 moved_block = columns[start_idx : end_idx + 1]
                 columns = columns[:start_idx] + columns[end_idx + 1 :] + moved_block
-        # Display-friendly compatibility:
-        # show a single "late_charge" column header in place of legacy "amt2".
-        if "amt2" in columns:
-            display_columns = []
-            for name in columns:
-                if name == "amt2":
-                    display_columns.append("late_charge")
-                elif name == "late_charge":
-                    # Avoid duplicate visual columns when both physical columns exist.
-                    continue
-                else:
-                    display_columns.append(name)
-        else:
-            display_columns = list(columns)
+        display_columns = list(columns)
         if "charge" in display_columns and "late_charge" in display_columns:
             charge_idx = display_columns.index("charge")
             late_idx = display_columns.index("late_charge")
@@ -771,10 +744,6 @@ async def admin_database_page(
                 row[name[: -len("_cents")]] = value / 100 if value is not None else None
         display_columns = [name[: -len("_cents")] if name in cents_columns else name for name in display_columns]
         amount_columns = amount_columns + [name[: -len("_cents")] for name in cents_columns]
-    if selected_table == "bill_records":
-        for row in rows:
-            if "amt2" in row:
-                row["late_charge"] = row.get("amt2")
 
     return templates.TemplateResponse(
         "admin_database.html",
@@ -790,48 +759,6 @@ async def admin_database_page(
             "row_count": len(rows),
         },
     )
-
-
-@router.get("/api/admin/reconciliation-summary")
-async def get_reconciliation_summary(
-    summary_date: Optional[date] = Query(default=None),
-    date_alias: Optional[date] = Query(default=None, alias="date"),
-    cash_on_hand: Optional[float] = Query(default=None, ge=0),
-    db: AsyncSession = Depends(get_db),
-    _: UserAccount = Depends(require_owner_or_admin),
-):
-    for_date = summary_date or date_alias or date.today()
-    return await reconciliation_summary(db, for_date, cash_on_hand=cash_on_hand)
-
-
-@router.get("/api/admin/reconciliation-by-user")
-async def get_reconciliation_by_user(
-    summary_date: Optional[date] = Query(default=None),
-    date_alias: Optional[date] = Query(default=None, alias="date"),
-    db: AsyncSession = Depends(get_db),
-    _: UserAccount = Depends(require_owner_or_admin),
-):
-    for_date = summary_date or date_alias or date.today()
-    result = await reconciliation_by_user_summary(db, for_date)
-
-    ids = [item["processed_by_user_id"] for item in result["items"] if item["processed_by_user_id"] is not None]
-    name_by_id: dict[int, str] = {}
-    if ids:
-        user_rows = (
-            await db.execute(select(UserAccount).where(UserAccount.id.in_(ids)))
-        ).scalars().all()
-        for user in user_rows:
-            full = f"{(user.first_name or '').strip()} {(user.last_name or '').strip()}".strip()
-            name_by_id[user.id] = full or f"USER {user.id}"
-
-    for item in result["items"]:
-        user_id = item["processed_by_user_id"]
-        if user_id is None:
-            item["user_label"] = "UNASSIGNED"
-        else:
-            item["user_label"] = name_by_id.get(user_id, f"USER {user_id}")
-
-    return result
 
 
 @router.get("/api/admin/reports/summary")
@@ -1989,9 +1916,6 @@ async def prepare_new_record(db: AsyncSession, payload: RecordCreate, current_us
         payload.statement_amt = None
 
     initial_payload = payload.model_dump()
-    if initial_payload.get("late_charge") in (None, 0) and initial_payload.get("amt2") is not None:
-        initial_payload["late_charge"] = initial_payload.get("amt2")
-    initial_payload.pop("amt2", None)
     initial_payload["processed_by_user_id"] = current_user.id
     initial_payload["created_by_user_id"] = current_user.id
     return initial_payload
@@ -2106,9 +2030,6 @@ async def update_record_endpoint(
         updates["payment_method"] = _validate_payment_method(
             updates.get("payment_method"), PROCESSING_PAYMENT_METHODS
         )
-    if "amt2" in updates and "late_charge" not in updates:
-        updates["late_charge"] = updates.get("amt2")
-    updates.pop("amt2", None)
     # Check the account format only when the account or biller changes, so older records stay editable.
     current = await get_record(db, record_id)
     new_account = str(updates.get("account", current.account) or "").strip().upper()

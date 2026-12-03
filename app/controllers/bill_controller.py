@@ -413,7 +413,6 @@ def _apply_computations(payload: dict, charge_map: dict[str, float], late_map: d
         change_amt = round(cash - cash_to_collect(total, payload.get("payment_method")), 2)
 
     payload["bill_amt"] = bill_amt
-    payload["amt2"] = late_charge
     payload["late_charge"] = late_charge
     payload["charge"] = charge
     payload["total"] = total
@@ -459,7 +458,6 @@ def _apply_file_amounts(
         {
             "bill_amt": bill_amt,
             "late_charge": round(late_charge, 2),
-            "amt2": round(late_charge, 2),
             "charge": round(charge, 2),
             "total": round(total, 2),
             "cash": cash,
@@ -617,8 +615,7 @@ async def build_record(db: AsyncSession, payload: dict) -> BillRecord:
         customer_name=payload["customer_name"],
         cp_number=payload.get("cp_number", ""),
         bill_amt=payload.get("bill_amt", 0),
-        amt2=payload.get("amt2", payload.get("late_charge", 0)),
-        late_charge=payload.get("late_charge", payload.get("amt2", 0)),
+        late_charge=payload.get("late_charge", 0),
         charge=payload.get("charge", 0),
         total=payload.get("total", 0),
         cash=payload.get("cash", 0),
@@ -676,7 +673,7 @@ def _edited_amounts(updates: dict) -> dict:
         cash, change_amt = 0.0, 0.0  # paid from shop funds: nothing received
     else:
         change_amt = round(cash - cash_to_collect(total, updates.get("payment_method")), 2)
-    updates.update(bill_amt=bill_amt, late_charge=late_charge, amt2=late_charge, charge=charge, total=total,
+    updates.update(bill_amt=bill_amt, late_charge=late_charge, charge=charge, total=total,
                    cash=cash, change_amt=change_amt)
     return updates
 
@@ -726,7 +723,7 @@ async def update_record(db: AsyncSession, record_id: int, updates: dict) -> Bill
             "customer_name": updates.get("customer_name", record.customer_name),
             "cp_number": updates.get("cp_number", record.cp_number),
             "bill_amt": updates.get("bill_amt", record.bill_amt),
-            "late_charge": updates.get("late_charge", updates.get("amt2", record.late_charge)),
+            "late_charge": updates.get("late_charge", record.late_charge),
             "charge": updates.get("charge", record.charge),
             "total": updates.get("total", record.total),
             "cash": updates.get("cash", record.cash),
@@ -754,7 +751,6 @@ async def update_record(db: AsyncSession, record_id: int, updates: dict) -> Bill
         # Keep stored amounts (e.g. amounts kept from an import file) when only other fields change.
         for key in ("late_charge", "charge", "total", "change_amt"):
             updates[key] = getattr(record, key)
-        updates["amt2"] = record.late_charge
     updates = _sanitize_payment_fields(updates)
 
     had_payment_reference = _has_text(record.payment_reference)
@@ -1154,146 +1150,6 @@ async def upsert_customer_from_record(
     await db.commit()
     await db.refresh(customer)
     return customer
-
-
-async def reconciliation_summary(
-    db: AsyncSession,
-    for_date: date,
-    *,
-    cash_on_hand: Optional[float] = None,
-) -> dict:
-    """EOD summary with optional cash-on-hand variance check."""
-    rows = (
-        await db.execute(
-            select(BillRecord).where(BillRecord.txn_date == for_date).order_by(BillRecord.id.asc())
-        )
-    ).scalars().all()
-    system_maps = await _get_biller_system_charge_maps(db)
-
-    collected = 0.0
-    processed = 0.0
-    record_count = 0
-    processed_count = 0
-    total_charges = 0.0
-    for row in rows:
-        row_total = round(float(row.total or 0), 2)
-        collected += row_total
-        total_charges += _record_total_charges(row, system_maps)
-        record_count += 1
-        if row.payment_reference is not None and str(row.payment_reference).strip() != "":
-            processed += row_total
-            processed_count += 1
-    collected = round(collected, 2)
-    processed = round(processed, 2)
-    total_charges = round(total_charges, 2)
-
-    pending = round(collected - processed, 2)
-    if abs(processed - collected) < 0.01:
-        flag = "match"
-    elif processed > collected:
-        flag = "short"
-    else:
-        flag = "pending"
-    result = {
-        "date": for_date.isoformat(),
-        "collected": collected,
-        "processed": processed,
-        "pending": pending,
-        "total_charges": total_charges,
-        "record_count": record_count,
-        "processed_count": processed_count,
-        "flag": flag,
-    }
-
-    if cash_on_hand is not None:
-        cash_value = round(float(cash_on_hand), 2)
-        cash_variance = round(cash_value - collected, 2)
-        if abs(cash_variance) < 0.01:
-            cash_flag = "match"
-        elif cash_variance < 0:
-            cash_flag = "short"
-        else:
-            cash_flag = "over"
-        result.update(
-            {
-                "cash_on_hand": cash_value,
-                "cash_variance": cash_variance,
-                "cash_flag": cash_flag,
-            }
-        )
-
-    return result
-
-
-async def reconciliation_by_user_summary(
-    db: AsyncSession,
-    for_date: date,
-) -> dict:
-    """Daily reconciliation grouped by processed_by_user_id."""
-    rows = (
-        await db.execute(
-            select(BillRecord).where(BillRecord.txn_date == for_date).order_by(BillRecord.id.asc())
-        )
-    ).scalars().all()
-
-    groups: dict[Optional[int], dict] = {}
-    for row in rows:
-        key = row.processed_by_user_id
-        current = groups.setdefault(
-            key,
-            {
-                "processed_by_user_id": key,
-                "collected": 0.0,
-                "processed": 0.0,
-                "pending": 0.0,
-                "record_count": 0,
-                "processed_count": 0,
-                "flag": "pending",
-            },
-        )
-        row_total = round(float(row.total or 0), 2)
-        current["collected"] += row_total
-        current["record_count"] += 1
-        if row.payment_reference is not None and str(row.payment_reference).strip() != "":
-            current["processed"] += row_total
-            current["processed_count"] += 1
-
-    items = []
-    totals = {
-        "collected": 0.0,
-        "processed": 0.0,
-        "pending": 0.0,
-        "record_count": 0,
-        "processed_count": 0,
-    }
-    for item in groups.values():
-        item["collected"] = round(float(item["collected"]), 2)
-        item["processed"] = round(float(item["processed"]), 2)
-        item["pending"] = round(item["collected"] - item["processed"], 2)
-        if abs(item["processed"] - item["collected"]) < 0.01:
-            item["flag"] = "match"
-        elif item["processed"] > item["collected"]:
-            item["flag"] = "short"
-        else:
-            item["flag"] = "pending"
-
-        items.append(item)
-        totals["collected"] += float(item["collected"])
-        totals["processed"] += float(item["processed"])
-        totals["pending"] += float(item["pending"])
-        totals["record_count"] += int(item["record_count"])
-        totals["processed_count"] += int(item["processed_count"])
-
-    totals["collected"] = round(float(totals["collected"]), 2)
-    totals["processed"] = round(float(totals["processed"]), 2)
-    totals["pending"] = round(float(totals["pending"]), 2)
-
-    items.sort(key=lambda x: (x["processed_by_user_id"] is None, x["processed_by_user_id"] or 0))
-    return {
-        "date": for_date.isoformat(),
-        "items": items,
-        "totals": totals,
-    }
 
 
 async def reconciliation_report_summary(
@@ -1940,8 +1796,6 @@ async def datatable_query(
             "cp_number": r.cp_number,
             "bill_amt": r.bill_amt,
             "late_charge": r.late_charge,
-            # Backward-compat payload for older clients expecting amt2.
-            "amt2": r.late_charge,
             "charge": r.charge,
             "total": r.total,
             "cash": r.cash,

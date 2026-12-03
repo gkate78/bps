@@ -107,7 +107,7 @@ def main() -> None:
             stats["already matches file"] += 1
             continue
         stats["amounts restored from file" if new_values != old_values else "review note added"] += 1
-        cents = tuple(to_cents(v) for v in (*new_values, payload["late_charge"]))
+        cents = tuple(to_cents(v) for v in new_values)
         updates.append((*cents, review_json, record["id"]))
 
     for label, count in sorted(stats.items()):
@@ -118,7 +118,7 @@ def main() -> None:
         return
     cur.executemany(
         "UPDATE bill_records SET late_charge_cents = ?, charge_cents = ?, total_cents = ?, change_amt_cents = ?,"
-        " amt2_cents = ?, amount_review = ? "
+        " amount_review = ? "
         "WHERE id = ?",
         updates,
     )

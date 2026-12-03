@@ -54,7 +54,7 @@ const dom = {
     customerName: document.getElementById("customerName"),
     cpNumber: document.getElementById("cpNumber"),
     billAmt: document.getElementById("billAmt"),
-    amt2: document.getElementById("amt2"),
+    lateCharge: document.getElementById("lateCharge"),
     charge: document.getElementById("charge"),
     total: document.getElementById("total"),
     cash: document.getElementById("cash"),
@@ -120,7 +120,7 @@ function computeLateCharge(biller, dueDateValue, billAmt) {
     if (!isOverdue(dueDateValue)) {
         return 0;
     }
-    if (lateTyped && dom.amt2.value.trim() !== "") return round2(dom.amt2.value);
+    if (lateTyped && dom.lateCharge.value.trim() !== "") return round2(dom.lateCharge.value);
     return ruleLateCharge(biller, billAmt);
 }
 
@@ -151,11 +151,11 @@ function recomputeFinancials() {
     const change = round2(cash - cashToCollect(total, dom.paymentMethod?.value));
 
     const overdue = isOverdue(dom.dueDate.value);
-    dom.amt2.readOnly = !overdue;
-    dom.amt2.title = overdue ? "Overdue: type the late charge printed on the bill if it differs" : "";
+    dom.lateCharge.readOnly = !overdue;
+    dom.lateCharge.title = overdue ? "Overdue: type the late charge printed on the bill if it differs" : "";
     if (!overdue) lateTyped = false;
-    if (document.activeElement !== dom.amt2) { // don't rewrite it while it's being typed
-        dom.amt2.value = rawBillAmt || dom.dueDate.value ? lateCharge.toFixed(2) : "";
+    if (document.activeElement !== dom.lateCharge) { // don't rewrite it while it's being typed
+        dom.lateCharge.value = rawBillAmt || dom.dueDate.value ? lateCharge.toFixed(2) : "";
     }
     dom.charge.value = rawBillAmt ? charge.toFixed(2) : "";
     dom.total.value = rawBillAmt ? total.toFixed(2) : "";
@@ -307,8 +307,8 @@ function payloadFromForm() {
         customer_name: dom.customerName.value.trim(),
         cp_number: dom.cpNumber.value.trim(),
         bill_amt: round2(dom.billAmt.value),
-        late_charge: round2(dom.amt2.value),
-        late_charge_typed: lateTyped && isOverdue(dom.dueDate.value) ? round2(dom.amt2.value) : null,
+        late_charge: round2(dom.lateCharge.value),
+        late_charge_typed: lateTyped && isOverdue(dom.dueDate.value) ? round2(dom.lateCharge.value) : null,
         charge: round2(dom.charge.value),
         total: round2(dom.total.value),
         cash: round2(dom.cash.value),
@@ -519,12 +519,12 @@ if (dom.personal) {
     el.addEventListener("input", recomputeFinancials);
     el.addEventListener("change", recomputeFinancials);
 });
-dom.amt2.addEventListener("input", () => {
-    if (dom.amt2.readOnly) return;
-    lateTyped = dom.amt2.value.trim() !== ""; // emptied: back to the biller rule's
+dom.lateCharge.addEventListener("input", () => {
+    if (dom.lateCharge.readOnly) return;
+    lateTyped = dom.lateCharge.value.trim() !== ""; // emptied: back to the biller rule's
     recomputeFinancials();
 });
-dom.amt2.addEventListener("blur", recomputeFinancials);
+dom.lateCharge.addEventListener("blur", recomputeFinancials);
 
 /* Lookup only when user leaves the account field (blur), not while typing */
 dom.account.addEventListener("blur", lookupAccountDetails);

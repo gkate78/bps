@@ -493,3 +493,13 @@ def test_wallet_load_discount(shop):
     assert "Discounts saved" in r.text
     assert client.get(f"/pos/api/quote/load?amount=100&wallet_id={i['GCASH']}").json()["cost_cents"] == 9_750
     assert "from 0 to 49.99" in client.post("/pos/settings/wallets/discounts", data={f"discount_{i['MAYA']}": "abc"}).text
+
+
+def test_old_reconciliation_page_opens_records(shop):
+    # Reconciliation was removed: End of day counts the drawer, Records lists pending and processed bills.
+    c = shop.client
+    for old in ("/admin/reconciliation", "/admin/processing"):
+        r = c.get(old, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/admin/records"
+    assert c.get("/api/admin/reconciliation-summary").status_code == 404
+    assert "/admin/reconciliation" not in c.get("/admin/records").text

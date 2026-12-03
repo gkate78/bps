@@ -179,7 +179,7 @@ const dom = {
     billAmt: document.getElementById("billAmt"),
     ownerBill: document.getElementById("ownerBill"),
     ownerBillField: document.getElementById("ownerBillField"),
-    amt2: document.getElementById("amt2"),
+    lateCharge: document.getElementById("lateCharge"),
     charge: document.getElementById("charge"),
     total: document.getElementById("total"),
     cash: document.getElementById("cash"),
@@ -245,16 +245,16 @@ function syncOwnerBill() {
     const owner = isOwnerBill();
     if (owner) {
         dom.charge.value = "0.00";
-        dom.amt2.value = "0";
+        dom.lateCharge.value = "0";
     }
     dom.charge.readOnly = !isEditing() || owner;
-    dom.amt2.readOnly = owner;
+    dom.lateCharge.readOnly = owner;
 }
 
 function recomputeFinancials() {
     const billAmt = round2(dom.billAmt.value);
     const owner = isOwnerBill();
-    const lateCharge = owner ? 0 : round2(dom.amt2.value);
+    const lateCharge = owner ? 0 : round2(dom.lateCharge.value);
     const charge = owner ? 0 : isEditing() ? round2(dom.charge.value) : computeCharge(dom.biller.value, billAmt);
     const total = round2(billAmt + lateCharge + charge);
     const cash = round2(dom.cash.value);
@@ -831,7 +831,7 @@ function clearForm() {
     if (dom.ownerBill) dom.ownerBill.checked = false;
     if (dom.ownerBillField) dom.ownerBillField.hidden = true;
     syncOwnerBill();
-    dom.amt2.value = "0";
+    dom.lateCharge.value = "0";
     dom.cash.value = "0";
     dom.reference.value = "";
      if (dom.paymentReference) {
@@ -895,7 +895,7 @@ async function openEdit(id) {
     dom.customerName.value = valueOrEmpty(data.customer_name);
     dom.cpNumber.value = valueOrEmpty(data.cp_number);
     dom.billAmt.value = valueOrEmpty(data.bill_amt);
-    dom.amt2.value = valueOrEmpty(data.late_charge ?? data.amt2);
+    dom.lateCharge.value = valueOrEmpty(data.late_charge);
     dom.charge.value = round2(data.charge).toFixed(2);  // as set at entry; not computed again
     loadedPersonal = data.personal || "";
     if (dom.ownerBill) dom.ownerBill.checked = !!loadedPersonal;
@@ -1057,7 +1057,7 @@ function payloadFromForm() {
         bill_amt: round2(dom.billAmt.value),
         // Editing: the owner's own bill ("shop" stays from shop funds) or a customer's ("").
         ...(isEditing() ? { personal: isOwnerBill() ? (loadedPersonal === "shop" ? "shop" : "paid") : "" } : {}),
-        late_charge: round2(dom.amt2.value),
+        late_charge: round2(dom.lateCharge.value),
         charge: round2(dom.charge.value),
         total: round2(dom.total.value),
         cash: round2(dom.cash.value),
@@ -1283,7 +1283,7 @@ if (dom.ownerBill) {
         recomputeFinancials();
     });
 }
-[dom.biller, dom.billAmt, dom.amt2, dom.charge, dom.cash].filter(Boolean).forEach((el) => {
+[dom.biller, dom.billAmt, dom.lateCharge, dom.charge, dom.cash].filter(Boolean).forEach((el) => {
     el.addEventListener("input", recomputeFinancials);
     el.addEventListener("change", recomputeFinancials);
 });

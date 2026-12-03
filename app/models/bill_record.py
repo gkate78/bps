@@ -18,7 +18,6 @@ class BillRecord(SQLModel, table=True):
 
     bill_amt: float = Field(default=0, sa_column=money_column("bill_amt"))
     # Legacy storage column kept for backward DB compatibility.
-    amt2: float = Field(default=0, sa_column=money_column("amt2"))
     late_charge: float = Field(default=0, sa_column=money_column("late_charge"))
     charge: float = Field(default=0, sa_column=money_column("charge"))
     total: float = Field(default=0, sa_column=money_column("total"))

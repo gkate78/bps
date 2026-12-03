@@ -75,7 +75,7 @@ def test_migration_from_pesos_to_centavos_and_back(tmp_path):
                 system_charge_cash FLOAT, system_charge_gcash FLOAT, system_charge_maya FLOAT, system_charge_bayad FLOAT,
                 bayad_fee FLOAT, system_charge_bpi_cc FLOAT, system_charge_bpi FLOAT, late_charge FLOAT);
             INSERT INTO biller_rules VALUES (1, 'MERALCO', 1, 15, 2.5, 0, 0, 6, 0, 0, 0, 35);
-            INSERT INTO bill_records VALUES (1, 'MERALCO', '1', 'CASH', '2026-11-01 10:00', 1923.46, 0, 0, 15, 1938.46,
+            INSERT INTO bill_records VALUES (1, 'MERALCO', '1', 'CASH', '2026-11-01 10:00', 1923.46, 35, 0, 15, 1938.46,
                 2000, 61.54, NULL);
             INSERT INTO bill_records VALUES (2, 'MERALCO', '2', 'BAYAD', '2026-11-01 11:00', 843.16, 0, 0, 15, 858.16,
                 900, 41.84, 2000.01);
@@ -90,7 +90,10 @@ def test_migration_from_pesos_to_centavos_and_back(tmp_path):
                         (84316, 85816, 4184, 200001, 83716),   # Bayad: − 6.00 rebate
                         (29, 29, 0, None, None)]               # not paid to the biller yet
         assert conn.execute("SELECT service_charge_cents, system_charge_cash_cents FROM biller_rules").fetchone() == (1500, 250)
-        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0003_register_rights",)
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0004_drop_amt2",)
+        # amt2 was an old copy of the late charge: dropped, after copying one kept only there.
+        assert "amt2_cents" not in {r[1] for r in conn.execute("PRAGMA table_info(bill_records)")}
+        assert [r[0] for r in conn.execute("SELECT late_charge_cents FROM bill_records ORDER BY id")] == [3500, 0, 0]
     assert len(list((tmp_path / "backups").glob("old-before-migration-*.db"))) == 1
     assert database_state(url) == "managed"
     run_migrations(url, str(db), "managed")  # nothing left to do: no second backup

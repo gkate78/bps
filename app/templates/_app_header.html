@@ -14,8 +14,7 @@
     {%- set sections = sections + [("Register", links)] -%}
 {%- endif -%}
 {%- if role == "admin" -%}
-    {%- set sections = sections + [("Bills", [("Records", "/admin/records"), ("Reconciliation", "/admin/reconciliation"),
-        ("Reports", "/admin/reports"), ("Insights", "/admin/insights"), ("Card balances", "/admin/channel-balances"),
+    {%- set sections = sections + [("Bills", [("Records", "/admin/records"), ("Reports", "/admin/reports"), ("Insights", "/admin/insights"), ("Card balances", "/admin/channel-balances"),
         ("Bills settings", "/admin/settings"), ("Database", "/admin/database")])] -%}
 {%- elif role == "encoder" and not pos_enabled -%}
     {%- set sections = sections + [("Bills", [("Payment entry", "/entry/form")])] -%}

@@ -29,7 +29,7 @@ TABLES = (
     (
         "BILLS",
         "SELECT id, txn_datetime, txn_date, account, biller, customer_name, cp_number, bill_amt_cents,"
-        " COALESCE(amt2_cents, late_charge_cents) AS late_charge_cents, charge_cents, total_cents, cash_cents,"
+        " late_charge_cents, charge_cents, total_cents, cash_cents,"
         " change_amt_cents, due_date, notes, reference, confirmation_reference, payment_method, payment_channel,"
         " payment_reference, settled_at, biller_payout_cents, processed_by_user_id, created_by_user_id, amount_review,"
         " personal, statement_amt_cents, created_at, updated_at FROM bill_records ORDER BY id",
