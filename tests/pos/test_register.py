@@ -15,15 +15,51 @@ def test_signed_out_and_customers_are_kept_out(shop):
 
 
 def test_bps_pages_link_to_the_register(shop):
-    # One header on every page: the shop's name, and the Register and Bills sections to switch between.
+    # One header on every page: the shop's name and one row of every page the admin can open.
     r = shop.client.post("/admin/settings/business", data={"business_name": "sample print shop", "business_address": "sample st"},
                          follow_redirects=False)
     assert r.status_code == 303 and "success" in r.headers["location"]
     page = shop.client.get("/dashboard", follow_redirects=True).text
-    assert 'class="app-sections"' in page and 'href="/pos"' in page
+    assert 'href="/pos"' in page and "app-sections" not in page
     assert "Sample Print Shop" in page  # the business profile's name, saved in Settings
     register = shop.client.get("/pos").text
-    assert 'href="/admin/records"' in register and 'aria-current="page">Register<' in register
+    assert 'aria-current="page">Register<' in register and "data-backup" in register
+    for href in ("/admin/records", "/pos/summary", "/admin/insights", "/pos/stock", "/admin/settings", "/admin/database"):
+        assert f'href="{href}"' in register
+    # Sales, Job orders, Design jobs and Rejects are tabs inside Register, not menu entries.
+    menu = register.split('id="appMenu"')[1].split("</nav>")[0]
+    assert 'href="/pos/sales"' not in menu and 'href="/pos/rejects"' not in menu
+    for tab in ("/pos", "/pos/sales", "/pos/jobs", "/pos/tarp-jobs", "/pos/rejects"):
+        page = shop.client.get(tab).text
+        assert 'aria-label="Register pages"' in page and 'aria-current="page">Register<' in page
+    assert 'aria-label="Register pages"' not in shop.client.get("/pos/eod").text
+    # Settings is one menu entry with two tabs; Reports is the register's report with the bills.
+    for tab in ("/admin/settings", "/pos/settings"):
+        settings = shop.client.get(tab).text
+        assert 'class="settings-tabs"' in settings and 'aria-current="page">Settings<' in settings
+    assert shop.client.get("/admin/reports", follow_redirects=False).headers["location"] == "/pos/summary"
+    from datetime import date, datetime
+
+    from app.models import BillRecord
+
+    shop.add(BillRecord(txn_datetime=datetime(2026, 11, 5, 9), txn_date=date(2026, 11, 5), account="1234567890",
+                        biller="MERALCO", customer_name="SAMPLE", cp_number="", bill_amt=1000, late_charge=0, charge=15,
+                        total=1015, cash=1015, reference="REF-1"))  # not paid to the biller yet
+    report = shop.client.get("/pos/summary?start=2026-11-01&end=2026-11-30").text
+    assert "<h1 class=\"settings-title\">Reports</h1>" in report and "By day" in report
+    assert "/admin/records?status=pending&from=2026-11-01&to=2026-11-30" in report
+    assert 'id="openReviewBtn"' in shop.client.get("/admin/records").text  # Amounts to review moved to Records
+
+
+def test_every_staff_member_can_back_up(shop, tmp_path):
+    # Back up now is in every staff member's header: a copy of the database next to it, then the Google Sheet if set up.
+    shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA")
+    shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
+    assert "data-backup" in shop.client.get("/pos").text
+    r = shop.client.post("/pos/api/backup").json()
+    assert r["ok"] and "isn't set up" in r["message"]
+    copies = list((tmp_path / "backups").glob("bills_admin-backup-now-*.db"))
+    assert len(copies) == 1 and copies[0].name in r["message"]
 
 
 def test_receipt_uses_bps_business_profile(shop):

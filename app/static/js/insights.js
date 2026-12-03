@@ -340,7 +340,7 @@ function renderBillers() {
     );
 }
 
-// Categories come from each biller's rule (Admin Settings → Biller Rules).
+// Categories come from each biller's rule (Settings → Biller Rules).
 function renderCategories() {
     const box = document.getElementById("categoryChart");
     if (!box) return;

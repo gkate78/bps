@@ -209,3 +209,46 @@ async def backup_after_eod(user_id: int) -> None:
         await run_backup("after End of day", user_id)
     except BackupError:
         pass  # recorded in Settings
+
+
+KEEP_COPIES = 30  # "Back up now" copies kept in the data folder's backups/ (oldest removed first)
+
+
+def copy_database() -> str:
+    """A full copy of the database next to it, in backups/ (SQLite's backup API: safe while the app runs)."""
+    db_file = Path(bps_db.engine.url.database).resolve()
+    folder = db_file.parent / "backups"
+    folder.mkdir(exist_ok=True)
+    target = folder / f"{db_file.stem}-backup-now-{datetime.now():%Y%m%d-%H%M%S}.db"
+    import sqlite3
+
+    src, dst = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True), sqlite3.connect(target)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    for old in sorted(folder.glob(f"{db_file.stem}-backup-now-*.db"))[:-KEEP_COPIES]:
+        old.unlink()
+    return target.name
+
+
+async def backup_now(user_id: int) -> tuple[bool, str]:
+    """The header's Back up now (any staff): a copy of the database on this computer, then the Google Sheet if set up."""
+    try:
+        name = await asyncio.to_thread(copy_database)
+    except Exception as exc:  # disk full, folder not writable…
+        return False, f"Couldn't copy the database: {exc}"
+    parts = [f"Database copied on this computer ({name})."]
+    async with bps_db.AsyncSessionLocal() as db:
+        s = await get_settings(db)
+        sheet = bool(s.gsheets_url and s.gsheets_password)
+        add_audit(db, "backup", 1, "backup_now", user_id, {"file": name, "sheet": sheet})
+        await db.commit()
+    if not sheet:
+        return True, parts[0] + " The Google Sheet backup isn't set up (admin: Settings → Register)."
+    try:
+        parts.append(await run_backup("Back up now", user_id) + ".")
+    except BackupError as exc:
+        return False, parts[0] + f" Google Sheet: {exc}"
+    return True, " ".join(parts)

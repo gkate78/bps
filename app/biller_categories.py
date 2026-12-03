@@ -1,7 +1,7 @@
 """
 Biller categories (DEC-074): a fixed list, so reports can total bills by kind of bill.
 
-Each biller rule has one category, chosen in Admin Settings. New billers get a best guess from their name,
+Each biller rule has one category, chosen in Settings. New billers get a best guess from their name,
 which the owner can change.
 """
 

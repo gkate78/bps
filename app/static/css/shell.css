@@ -36,20 +36,9 @@ body { min-height: 100vh; background-attachment: fixed; }
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.app-brand span { color: var(--muted, #4b587c); font-size: 0.8rem; }
-
-.app-sections { display: flex; gap: 0.25rem; padding: 0.2rem; background: #eef2fa; border-radius: 10px; }
-.app-sections a {
-    padding: 0.4rem 0.9rem;
-    border-radius: 8px;
-    color: var(--muted, #4b587c);
-    font-weight: 700;
-    text-decoration: none;
-}
-.app-sections a.on { background: #fff; color: var(--brand, #0048ff); box-shadow: 0 1px 3px rgba(6, 31, 68, 0.12); }
-
-.app-user { margin-left: auto; display: flex; align-items: center; gap: 0.6rem; color: var(--muted, #4b587c); white-space: nowrap; }
-.app-signout {
+.app-user { margin-left: auto; display: flex; align-items: center; gap: 0.9rem; color: var(--muted, #4b587c); white-space: nowrap; }
+.app-user-form { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
+.app-backup, .app-signout {
     font: inherit;
     font-weight: 700;
     padding: 0.35rem 0.75rem;
@@ -59,9 +48,11 @@ body { min-height: 100vh; background-attachment: fixed; }
     color: var(--text, #152036);
     cursor: pointer;
 }
-.app-signout:hover { border-color: #b9c6e4; }
+.app-backup:hover, .app-signout:hover { border-color: #b9c6e4; }
+.app-backup { color: var(--brand, #0048ff); border-color: #c9d6f5; background: #f4f7ff; }
+.app-backup:disabled { opacity: 0.6; cursor: wait; }
 
-/* Pages of the current section, as a row under the bar. */
+/* Every page this person may open, as one row under the bar. */
 .app-menu {
     display: flex;
     max-width: 1400px;
@@ -70,11 +61,9 @@ body { min-height: 100vh; background-attachment: fixed; }
     overflow-x: auto;
     scrollbar-width: none;
 }
-.app-group { display: none; gap: 0.15rem; }
-.app-group.current { display: flex; }
-.app-group-name, .app-menu-user { display: none; }
+.app-menu-user { display: none; }
 .app-menu a {
-    padding: 0.55rem 0.8rem;
+    padding: 0.55rem 0.7rem;
     color: var(--muted, #4b587c);
     font-weight: 700;
     text-decoration: none;
@@ -112,7 +101,7 @@ body { min-height: 100vh; background-attachment: fixed; }
 
 /* Phones and narrow windows: one Menu button opens every section and page. */
 @media (max-width: 899px) {
-    .app-sections, .app-user { display: none; }
+    .app-user { display: none; }
     .app-menu-btn { display: block; }
     .app-menu {
         display: none;
@@ -122,17 +111,7 @@ body { min-height: 100vh; background-attachment: fixed; }
         max-height: calc(100vh - 60px);
         overflow-y: auto;
     }
-    .app-menu.open { display: flex; }
-    .app-group, .app-group.current { display: flex; flex-direction: column; gap: 0.15rem; }
-    .app-group-name {
-        display: block;
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--muted, #4b587c);
-        padding: 0.25rem 0.25rem 0;
-    }
+    .app-menu.open { display: flex; gap: 0.15rem; }
     .app-menu a {
         min-height: 44px;
         display: flex;
@@ -151,9 +130,29 @@ body { min-height: 100vh; background-attachment: fixed; }
         padding-top: 0.75rem;
         color: var(--muted, #4b587c);
     }
-    .app-menu-user .app-signout { min-height: 44px; }
+    .app-menu-user-actions { display: flex; gap: 0.5rem; }
+    .app-menu-user-actions form { margin: 0; }
+    .app-menu-user .app-signout, .app-menu-user .app-backup { min-height: 44px; white-space: nowrap; }
     .page-head h1 { font-size: 1.25rem; }
 }
 
 /* Pages never grow wider than the screen: a wide table scrolls inside its own box instead. */
 .page-wrap, .page { grid-template-columns: minmax(0, 1fr); }
+
+/* The two Settings tabs (app/templates/_settings_tabs.html). */
+.settings-tabs { display: flex; gap: 0.25rem; padding: 0.2rem; margin: 0 0 1rem; background: #eef2fa; border-radius: 10px; width: fit-content; max-width: 100%; }
+.settings-tabs a {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    padding: 0 1rem;
+    border-radius: 8px;
+    color: var(--muted, #4b587c);
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.settings-tabs a.on { background: #fff; color: var(--brand, #0048ff); box-shadow: 0 1px 3px rgba(6, 31, 68, 0.12); }
+.page-tabs { overflow-x: auto; scrollbar-width: none; }
+.page-tabs::-webkit-scrollbar { display: none; }
+.settings-title { margin: 0 0 0.75rem; font-family: "Space Grotesk", sans-serif; font-size: 1.45rem; }

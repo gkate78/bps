@@ -1,6 +1,6 @@
 """
 What an encoder may do at the register besides shop sales: loads, GCash/Maya cash-ins and cash-outs, bills, and
-End of day. Each is off until the admin turns it on for that encoder (Admin Settings → Encoder access). End of day
+End of day. Each is off until the admin turns it on for that encoder (Settings → Encoder access). End of day
 goes to one encoder at a time, the one with the cash drawer. Admins and the
 business owner can do everything. The server checks every save; the register only hides what isn't allowed.
 """

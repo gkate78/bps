@@ -1,13 +1,15 @@
 {% extends "pos/base.html" %}
 {% block title %}Settings{% endblock %}
 {% block content %}
+<h1 class="settings-title">Settings</h1>
+{% include "_settings_tabs.html" %}
 {% if message %}<div class="alert alert-success">{{ message }}</div>{% endif %}
 {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
 
 <div class="grid2">
     <section class="panel" id="business">
         <h2>Register and receipt</h2>
-        <p class="muted small">Business name, address, phone and TIN on shop receipts come from <a href="/admin/settings">BPS Admin Settings</a>. Staff accounts are managed in BPS too.</p>
+        <p class="muted small">Business name, address, phone and TIN on shop receipts come from the <a href="/admin/settings">Business &amp; bills</a> tab. Staff accounts are in Records → Users.</p>
         <form method="post" action="/pos/settings/business" class="stack">
             <label>Receipt footer <input type="text" name="receipt_footer" value="{{ settings.receipt_footer }}" maxlength="255"></label>
             <label>Usual starting cash ₱ <span class="muted">(filled in on End of day; can be changed per day)</span>

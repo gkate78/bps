@@ -577,10 +577,79 @@ async def summary_page(
     start_d, end_d = _parse_range(start, end)
     summary = await sales.day_summary(db, start_d, end_d)
     wallets = await list_wallets(db)
-    await sales.add_bills(db, summary, start_d, end_d, [w for w in wallets if w.is_active])  # as End of day
+    active_wallets = [w for w in wallets if w.is_active]
+    await sales.add_bills(db, summary, start_d, end_d, active_wallets)  # as End of day
+    # A row per day (up to two months), per month (up to three years) or per year, counted the same way.
+    by, periods = report_periods(start_d, end_d)
+    breakdown = []
+    if len(periods) > 1:
+        for label, a, b in periods:
+            part = await sales.day_summary(db, a, b)
+            await sales.add_bills(db, part, a, b, active_wallets)
+            breakdown.append((label, a, b, part))
     return templates.TemplateResponse(
         request,
         "pos/summary.html",
-        {"user": user, "active": "summary", "s": summary, "start": start_d, "end": end_d, "wallets": wallets},
+        {"user": user, "active": "summary", "s": summary, "start": start_d, "end": end_d, "wallets": wallets,
+         "by": by, "breakdown": breakdown, "pending": await pending_bills(db, start_d, end_d),
+         "quick": quick_ranges(date.today())},
     )
 
+
+def report_periods(start: date, end: date) -> tuple[str, list[tuple[str, date, date]]]:
+    """Reports' breakdown: by day for up to 62 days, by month for up to three years, otherwise by year."""
+    from datetime import timedelta
+
+    days = (end - start).days + 1
+    if days <= 62:
+        return "day", [((start + timedelta(n)).strftime("%a %m/%d"), start + timedelta(n), start + timedelta(n))
+                       for n in range(days)]
+    months = (end.year - start.year) * 12 + end.month - start.month + 1
+    out = []
+    if months <= 36:
+        y, m = start.year, start.month
+        for _ in range(months):
+            first = date(y, m, 1)
+            nxt = date(y + (m == 12), m % 12 + 1, 1)
+            out.append((first.strftime("%b %Y"), max(first, start), min(nxt - timedelta(1), end)))
+            y, m = nxt.year, nxt.month
+        return "month", out
+    return "year", [(str(y), max(date(y, 1, 1), start), min(date(y, 12, 31), end)) for y in range(start.year, end.year + 1)]
+
+
+def quick_ranges(today: date) -> list[tuple[str, date, date]]:
+    from datetime import timedelta
+
+    return [
+        ("Today", today, today),
+        ("Yesterday", today - timedelta(1), today - timedelta(1)),
+        ("This week", today - timedelta(today.weekday()), today),
+        ("This month", today.replace(day=1), today),
+        ("Last month", (today.replace(day=1) - timedelta(1)).replace(day=1), today.replace(day=1) - timedelta(1)),
+        ("This year", today.replace(month=1, day=1), today),
+    ]
+
+
+async def pending_bills(db: AsyncSession, start: date, end: date) -> tuple[int, int]:
+    """Bills taken in the period not yet paid to the biller (no payment reference): how many, and their bill amounts."""
+    from sqlalchemy import func, or_
+
+    from app.models import BillRecord
+
+    count, amount = (await db.execute(
+        select(func.count(), func.coalesce(func.sum(BillRecord.bill_amt), 0)).where(
+            BillRecord.txn_date >= start, BillRecord.txn_date <= end,
+            or_(BillRecord.payment_reference.is_(None), func.trim(BillRecord.payment_reference) == ""),
+        )
+    )).one()
+    return int(count), int(round(float(amount or 0) * 100))
+
+
+
+@router.post("/api/backup")
+async def backup_now(user: User = Depends(get_current_user)):
+    """The header's Back up now, for every staff member: a database copy on this computer and the Google Sheet."""
+    from pos.controllers import gsheets_controller as gsheets
+
+    ok, message = await gsheets.backup_now(user.id)
+    return {"ok": ok, "message": message}

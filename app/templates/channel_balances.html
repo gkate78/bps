@@ -13,7 +13,7 @@
 {% if success %}<section class="panel"><div class="alert-success">{{ success }}</div></section>{% endif %}
 
 {% if not balances %}
-<section class="panel"><p class="status-text">No other payment channels yet. Add them in <a href="/admin/settings#payment-channels">Admin Settings</a>.</p></section>
+<section class="panel"><p class="status-text">No other payment channels yet. Add them in <a href="/admin/settings#payment-channels">Settings</a>.</p></section>
 {% endif %}
 
 {% for b in balances %}

@@ -1,73 +1,92 @@
-{#- One header for every page, Bills and Register alike: the shop's name, the section (Register / Bills) and its
-    pages, and who's signed in. On a phone the sections and pages fold behind one Menu button.
+{#- One header for every page: the shop's name, one row of pages (what this person may open), Back up now, and
+    who's signed in. On a phone the pages fold behind one Menu button.
     Uses `user` (register pages) or `current_user` (Bills pages); signed-out pages show the name only. -#}
 {%- set u = (user if user is defined and user else (current_user if current_user is defined and current_user else none)) -%}
 {%- set role = u.role if u else (request.session.get("role") if request is defined and request else none) -%}
 {%- set staff = role in ("admin", "encoder") -%}
-{%- set sections = [] -%}
+{%- set admin = role == "admin" -%}
+{%- set links = [] -%}
 {%- if staff and pos_enabled -%}
-    {%- set links = [("Register", "/pos"), ("Job orders", "/pos/jobs"), ("Design jobs", "/pos/tarp-jobs"), ("Sales", "/pos/sales")] -%}
-    {%- if role == "admin" %}{% set links = links + [("Summary", "/pos/summary")] %}{% endif -%}
+    {#- Sales, Job orders, Design jobs and Rejects are tabs inside Register (pos/_register_tabs.html). -#}
+    {%- set links = [("Register", "/pos")] -%}
     {%- if u and has_right(u, "eod") %}{% set links = links + [("End of day", "/pos/eod")] %}{% endif -%}
-    {%- set links = links + [("Rejects", "/pos/rejects")] -%}
-    {%- if role == "admin" %}{% set links = links + [("Stock", "/pos/stock"), ("Register settings", "/pos/settings")] %}{% endif -%}
-    {%- set sections = sections + [("Register", links)] -%}
-{%- endif -%}
-{%- if role == "admin" -%}
-    {%- set sections = sections + [("Bills", [("Records", "/admin/records"), ("Reports", "/admin/reports"), ("Insights", "/admin/insights"), ("Card balances", "/admin/channel-balances"),
-        ("Bills settings", "/admin/settings"), ("Database", "/admin/database")])] -%}
-{%- elif role == "encoder" and not pos_enabled -%}
-    {%- set sections = sections + [("Bills", [("Payment entry", "/entry/form")])] -%}
-{%- endif -%}
-{#- The page we're on: the link whose address starts the current path (the longest one wins). -#}
-{%- set path = request.url.path if request is defined and request else "" -%}
-{%- set ns = namespace(href="", section="") -%}
-{%- for name, links in sections -%}{%- for label, href in links -%}
-    {%- if (path == href or path.startswith(href ~ "/") or (href == "/admin/channel-balances" and path == "/admin/card-reconciliation")) and href|length > ns.href|length -%}
-        {%- set ns.href = href -%}{%- set ns.section = name -%}
+    {%- if admin -%}
+        {%- set links = links + [("Records", "/admin/records"), ("Reports", "/pos/summary"), ("Insights", "/admin/insights"),
+            ("Stock", "/pos/stock"), ("Card balances", "/admin/channel-balances"), ("Settings", "/admin/settings"),
+            ("Database", "/admin/database")] -%}
     {%- endif -%}
-{%- endfor -%}{%- endfor -%}
-{%- if not ns.section and sections %}{% set ns.section = sections[0][0] %}{% endif -%}
+{%- elif admin -%}
+    {%- set links = [("Records", "/admin/records"), ("Reports", "/admin/reports"), ("Insights", "/admin/insights"),
+        ("Card balances", "/admin/channel-balances"), ("Settings", "/admin/settings"), ("Database", "/admin/database")] -%}
+{%- elif role == "encoder" -%}
+    {%- set links = [("Payment entry", "/entry/form")] -%}
+{%- endif -%}
+{#- The page we're on: the link whose address starts the current path (the longest one wins). Some pages belong to
+    another link: the register tab of Settings, Card reconciliation (opened from Card balances), the Register tabs. -#}
+{%- set path = request.url.path if request is defined and request else "" -%}
+{%- set aliases = {"/pos/settings": "/admin/settings", "/admin/card-reconciliation": "/admin/channel-balances",
+    "/pos/sales": "/pos", "/pos/jobs": "/pos", "/pos/tarp-jobs": "/pos", "/pos/rejects": "/pos"} -%}
+{%- set ns = namespace(href="") -%}
+{%- for prefix, target in aliases.items() -%}
+    {%- if path == prefix or path.startswith(prefix ~ "/") %}{% set ns.href = target %}{% endif -%}
+{%- endfor -%}
+{%- if not ns.href -%}
+    {%- for label, href in links -%}
+        {%- if (path == href or path.startswith(href ~ "/")) and href|length > ns.href|length %}{% set ns.href = href %}{% endif -%}
+    {%- endfor -%}
+{%- endif -%}
+{%- set can_backup = staff and pos_enabled -%}
 <header class="app-header">
     <div class="app-bar">
         <a class="app-brand" href="{{ '/dashboard' if staff else '/auth/signin' }}">
             <strong>{{ shop_name() }}</strong>
-            {% if ns.section %}<span>{{ ns.section }}</span>{% endif %}
         </a>
-        {% if sections|length > 1 %}
-        <nav class="app-sections" aria-label="Sections">
-            {% for name, links in sections %}
-            <a href="{{ links[0][1] }}" class="{{ 'on' if name == ns.section }}">{{ name }}</a>
-            {% endfor %}
-        </nav>
-        {% endif %}
         {% if u %}
-        <form method="post" action="/auth/logout" class="app-user">
-            <span>{{ u.first_name }}{% if role == 'admin' %} · admin{% endif %}</span>
-            <button type="submit" class="app-signout">Sign out</button>
-        </form>
+        <div class="app-user">
+            {% if can_backup %}<button type="button" class="app-backup" data-backup>Back up now</button>{% endif %}
+            <form method="post" action="/auth/logout" class="app-user-form">
+                <span>{{ u.first_name }}{% if admin %} · admin{% endif %}</span>
+                <button type="submit" class="app-signout">Sign out</button>
+            </form>
+        </div>
         {% endif %}
-        {% if sections or u %}
+        {% if links or u %}
         <button type="button" class="app-menu-btn" aria-expanded="false" aria-controls="appMenu"
                 onclick="const m=document.getElementById('appMenu');const open=m.classList.toggle('open');this.setAttribute('aria-expanded',open);this.textContent=open?'Close':'Menu';">Menu</button>
         {% endif %}
     </div>
-    {% if sections or u %}
+    {% if links or u %}
     <nav class="app-menu" id="appMenu" aria-label="Pages">
-        {% for name, links in sections %}
-        <div class="app-group{{ ' current' if name == ns.section }}">
-            <span class="app-group-name">{{ name }}</span>
-            {% for label, href in links %}
-            {% if href == ns.href %}<a href="{{ href }}" class="on" aria-current="page">{{ label }}</a>{% else %}<a href="{{ href }}">{{ label }}</a>{% endif %}
-            {% endfor %}
-        </div>
+        {% for label, href in links %}
+        {% if href == ns.href %}<a href="{{ href }}" class="on" aria-current="page">{{ label }}</a>{% else %}<a href="{{ href }}">{{ label }}</a>{% endif %}
         {% endfor %}
         {% if u %}
-        <form method="post" action="/auth/logout" class="app-menu-user">
-            <span>Signed in as {{ u.first_name }}{% if role == 'admin' %} (admin){% endif %}</span>
-            <button type="submit" class="app-signout">Sign out</button>
-        </form>
+        <div class="app-menu-user">
+            <span>Signed in as {{ u.first_name }}{% if admin %} (admin){% endif %}</span>
+            <div class="app-menu-user-actions">
+                {% if can_backup %}<button type="button" class="app-backup" data-backup>Back up now</button>{% endif %}
+                <form method="post" action="/auth/logout"><button type="submit" class="app-signout">Sign out</button></form>
+            </div>
+        </div>
         {% endif %}
     </nav>
+    {% endif %}
+    {% if can_backup %}
+    <script>
+    document.querySelectorAll("[data-backup]").forEach((btn) => btn.addEventListener("click", async () => {
+        const all = document.querySelectorAll("[data-backup]");
+        all.forEach((b) => { b.disabled = true; b.textContent = "Backing up…"; });
+        let text;
+        try {
+            const r = await fetch("/pos/api/backup", { method: "POST" });
+            const data = await r.json().catch(() => ({}));
+            text = (data.ok ? "Backed up. " : "Backup problem: ") + (data.message || data.detail || r.statusText);
+        } catch (e) {
+            text = "Backup problem: couldn't reach BPS.";
+        }
+        all.forEach((b) => { b.disabled = false; b.textContent = "Back up now"; });
+        alert(text);
+    }));
+    </script>
     {% endif %}
 </header>

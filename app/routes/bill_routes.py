@@ -686,6 +686,9 @@ async def admin_reports_page(
         return RedirectResponse(url="/auth/signin", status_code=303)
     if current_user.role != "admin" and not await is_business_owner(db, current_user.id):
         return RedirectResponse(url="/customer/dashboard", status_code=303)
+    if templates.env.globals.get("pos_enabled"):
+        # With the register on, Reports is one page for bills and shop sales (the register's).
+        return RedirectResponse(url="/pos/summary", status_code=303)
     return templates.TemplateResponse(
         "reports.html",
         {"request": request, "current_user": current_user},
@@ -1093,7 +1096,7 @@ async def _checked_channel(db: AsyncSession, value: Optional[str]) -> Optional[s
     if channel is None:
         return None
     if channel not in await payment_channel_codes(db):
-        raise HTTPException(status_code=400, detail=f"{channel} isn't a payment channel (add it in Admin Settings)")
+        raise HTTPException(status_code=400, detail=f"{channel} isn't a payment channel (add it in Settings)")
     return channel
 
 
@@ -1263,7 +1266,7 @@ async def quick_add_biller_rule(
         detail = (
             f"{cleaned_biller} already has a rule"
             if existing.is_active
-            else f"{cleaned_biller} has an inactive rule; an admin can reactivate it in Admin Settings"
+            else f"{cleaned_biller} has an inactive rule; an admin can reactivate it in Settings"
         )
         raise HTTPException(status_code=409, detail=detail)
 
@@ -1634,7 +1637,7 @@ async def list_users(db: AsyncSession = Depends(get_db), _: UserAccount = Depend
                 "phone": u.phone,
                 "role": u.role,
                 "created_at": u.created_at.isoformat() if u.created_at else "",
-                # What an encoder may do at the register besides shop sales (Bills settings → Encoder Access).
+                # What an encoder may do at the register besides shop sales (Settings → Encoder Access).
                 "access": [label for key, label in REGISTER_RIGHTS.items() if key in parse_rights(u.register_rights)]
                 if u.role == "encoder" else [],
             }

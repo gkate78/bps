@@ -1,0 +1,10 @@
+{#- The register and the pages that belong to it share one menu entry (Register); these tabs move between them. -#}
+{%- set here = request.url.path if request is defined and request else "" -%}
+{%- set tabs = [("Register", "/pos"), ("Sales", "/pos/sales"), ("Design jobs", "/pos/tarp-jobs"), ("Rejects", "/pos/rejects"), ("Job orders", "/pos/jobs")] -%}
+{%- if here in tabs | map(attribute=1) | list -%}
+<nav class="settings-tabs page-tabs" aria-label="Register pages">
+    {% for label, href in tabs %}
+    {% if here == href %}<a href="{{ href }}" class="on" aria-current="page">{{ label }}</a>{% else %}<a href="{{ href }}">{{ label }}</a>{% endif %}
+    {% endfor %}
+</nav>
+{%- endif -%}

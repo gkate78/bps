@@ -1,0 +1,9 @@
+{#- Settings is one page in the menu with two tabs: business and bills (/admin/settings), and the register (/pos/settings). -#}
+{%- if pos_enabled -%}
+{%- set here = request.url.path if request is defined and request else "" -%}
+<nav class="settings-tabs" aria-label="Settings">
+    {% for label, href in [("Business & bills", "/admin/settings"), ("Register", "/pos/settings")] %}
+    {% if here == href %}<a href="{{ href }}" class="on" aria-current="page">{{ label }}</a>{% else %}<a href="{{ href }}">{{ label }}</a>{% endif %}
+    {% endfor %}
+</nav>
+{%- endif -%}

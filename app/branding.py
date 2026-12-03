@@ -1,5 +1,5 @@
 """
-The shop's name for the header on every page, from Admin Settings → Business Profile (BPS until one is saved).
+The shop's name for the header on every page, from Settings → Business Profile (BPS until one is saved).
 It's kept in memory: loaded at startup and refreshed when the business profile is saved.
 """
 from sqlalchemy.ext.asyncio import AsyncSession

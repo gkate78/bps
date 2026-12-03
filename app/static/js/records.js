@@ -205,6 +205,15 @@ const filters = {
 // Filter inputs sent as query parameters (the same for the table, the KPIs, Print, Payment Sheet and SMWD references).
 const EXTRA_FILTER_PARAMS = { dueFrom: "due_from", dueTo: "due_to", status: "status" };
 
+// Links from other pages can open Records already filtered, e.g. Reports' Pending: ?status=pending&from=…&to=…
+(() => {
+    const url = new URLSearchParams(window.location.search);
+    if (filters.status && ["pending", "processed"].includes(url.get("status"))) filters.status.value = url.get("status");
+    if (filters.fromDate && url.get("from")) filters.fromDate.value = url.get("from");
+    if (filters.toDate && url.get("to")) filters.toDate.value = url.get("to");
+    if (url.get("review") === "1") document.addEventListener("DOMContentLoaded", () => document.getElementById("openReviewBtn")?.click());
+})();
+
 const kpis = {
     visible: document.getElementById("kpiVisibleRecords"),
     processed: document.getElementById("kpiProcessedRecords"),
@@ -1090,7 +1099,7 @@ function validatePayload(payload) {
     }
 
     if (BILLER_CHARGES[normalizedBillerKey(payload.biller)] == null) {
-        showMessage("Biller rule is not configured. Please update Admin Settings.", "Validation");
+        showMessage("Biller rule is not configured. Please update Settings.", "Validation");
         return false;
     }
     const requiredDigits = BILLER_ACCOUNT_DIGITS[normalizedBillerKey(payload.biller)];

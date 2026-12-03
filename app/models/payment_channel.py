@@ -6,7 +6,7 @@ from sqlmodel import Field, SQLModel
 
 
 class PaymentChannel(SQLModel, table=True):
-    """A channel the shop pays billers through besides the built-in ones (e.g. a credit card), set in Admin Settings.
+    """A channel the shop pays billers through besides the built-in ones (e.g. a credit card), set in Settings.
     Each payment through it costs a fixed fee on top of the amount, taken from the same funds."""
 
     __tablename__ = "payment_channels"

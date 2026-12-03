@@ -76,7 +76,7 @@ async def save_business(
     user: User = Depends(page_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """Business name, address, phone and TIN come from BPS Admin Settings; only register settings here."""
+    """Business name, address, phone and TIN come from Settings; only register settings here."""
     try:
         starting = to_cents(default_starting_cash or "0", field="Starting cash")
     except MoneyError as exc:

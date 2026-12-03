@@ -311,3 +311,22 @@ textarea.code { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
     .svc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
     .svc-btn { min-height: 52px; font-size: 0.85rem; padding: 0.25rem; }
 }
+
+/* Reports: quick date ranges, breakdown table, bills not paid to the biller yet. */
+.quick-ranges { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
+.quick-ranges a {
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-weight: 600;
+    text-decoration: none;
+    background: #fff;
+}
+.quick-ranges a.on, .quick-ranges a:hover { border-color: var(--brand); color: var(--brand); background: #f2f6ff; }
+table.breakdown { min-width: 640px; }
+table.breakdown tr.muted td { color: var(--muted); }
+.pending-line { margin: 0.6rem 0 0; color: var(--muted); }
+.pending-line strong { color: var(--text); }
+table.breakdown th.num { text-align: right; }
+.pending-line + h3 { margin-top: 1rem; }
