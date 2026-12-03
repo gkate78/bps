@@ -1,0 +1,159 @@
+/* The header shared by every page (app/templates/_app_header.html) and page-wide basics.
+   Loaded after app.css and pos.css, which share these colour names. */
+
+/* The page background reaches the bottom of the screen, however short the page. */
+html { min-height: 100%; background: #f4f6fb; }
+body { min-height: 100vh; background-attachment: fixed; }
+
+.app-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom: 1px solid var(--border, #dbe2f1);
+    backdrop-filter: blur(6px);
+}
+.app-bar {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.55rem 1rem;
+    max-width: 1400px;
+    margin: 0 auto;
+}
+.app-brand {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+    color: var(--text, #152036);
+    text-decoration: none;
+    min-width: 0;
+}
+.app-brand strong {
+    font-family: "Space Grotesk", sans-serif;
+    font-size: 1.1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.app-brand span { color: var(--muted, #4b587c); font-size: 0.8rem; }
+
+.app-sections { display: flex; gap: 0.25rem; padding: 0.2rem; background: #eef2fa; border-radius: 10px; }
+.app-sections a {
+    padding: 0.4rem 0.9rem;
+    border-radius: 8px;
+    color: var(--muted, #4b587c);
+    font-weight: 700;
+    text-decoration: none;
+}
+.app-sections a.on { background: #fff; color: var(--brand, #0048ff); box-shadow: 0 1px 3px rgba(6, 31, 68, 0.12); }
+
+.app-user { margin-left: auto; display: flex; align-items: center; gap: 0.6rem; color: var(--muted, #4b587c); white-space: nowrap; }
+.app-signout {
+    font: inherit;
+    font-weight: 700;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border, #dbe2f1);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--text, #152036);
+    cursor: pointer;
+}
+.app-signout:hover { border-color: #b9c6e4; }
+
+/* Pages of the current section, as a row under the bar. */
+.app-menu {
+    display: flex;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 1rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.app-group { display: none; gap: 0.15rem; }
+.app-group.current { display: flex; }
+.app-group-name, .app-menu-user { display: none; }
+.app-menu a {
+    padding: 0.55rem 0.8rem;
+    color: var(--muted, #4b587c);
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    border-bottom: 3px solid transparent;
+}
+.app-menu a:hover { color: var(--text, #152036); }
+.app-menu a.on { color: var(--brand, #0048ff); border-bottom-color: var(--brand, #0048ff); }
+
+.app-menu-btn {
+    display: none;
+    margin-left: auto;
+    font: inherit;
+    font-weight: 700;
+    min-height: 44px;
+    padding: 0 1rem;
+    border: 1px solid var(--border, #dbe2f1);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--text, #152036);
+}
+
+/* Page title and its own buttons (Bills pages), under the shared header. */
+.page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+}
+.page-head h1 { margin: 0; font-family: "Space Grotesk", sans-serif; font-size: 1.45rem; }
+.page-head p { margin: 0.2rem 0 0; color: var(--muted, #4b587c); }
+.page-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.page-actions:empty { display: none; }
+
+/* Phones and narrow windows: one Menu button opens every section and page. */
+@media (max-width: 899px) {
+    .app-sections, .app-user { display: none; }
+    .app-menu-btn { display: block; }
+    .app-menu {
+        display: none;
+        flex-direction: column;
+        gap: 0.75rem;
+        padding: 0.25rem 1rem 1rem;
+        max-height: calc(100vh - 60px);
+        overflow-y: auto;
+    }
+    .app-menu.open { display: flex; }
+    .app-group, .app-group.current { display: flex; flex-direction: column; gap: 0.15rem; }
+    .app-group-name {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted, #4b587c);
+        padding: 0.25rem 0.25rem 0;
+    }
+    .app-menu a {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        padding: 0 0.75rem;
+        border-bottom: 0;
+        border-radius: 10px;
+    }
+    .app-menu a.on { background: #e5edff; }
+    .app-menu-user {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        border-top: 1px solid var(--border, #dbe2f1);
+        padding-top: 0.75rem;
+        color: var(--muted, #4b587c);
+    }
+    .app-menu-user .app-signout { min-height: 44px; }
+    .page-head h1 { font-size: 1.25rem; }
+}
+
+/* Pages never grow wider than the screen: a wide table scrolls inside its own box instead. */
+.page-wrap, .page { grid-template-columns: minmax(0, 1fr); }

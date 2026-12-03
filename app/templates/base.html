@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Bills Admin{% endblock %}</title>
+    <title>{% block title %}Bills Admin{% endblock %} | {{ shop_name() }}</title>
 
     <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
 
@@ -11,23 +11,20 @@
 
     <link rel="stylesheet" href="/static/vendor/dataTables-2.0.8.min.css">
     <link rel="stylesheet" href="{{ '/static/css/app.css' | v }}">
+    <link rel="stylesheet" href="{{ '/static/css/shell.css' | v }}">
     {% block head %}{% endblock %}
 </head>
 <body>
-    <header class="topbar">
-        <div>
-            <h1>{% block topbar_title %}Bills Records Admin{% endblock %}</h1>
-            <p>{% block topbar_subtitle %}Manage imported billing rows with fast table tools.{% endblock %}</p>
-        </div>
-        <div class="topbar-actions">
-            {% if pos_enabled and request.session.get("role") in ("admin", "encoder") %}
-            <a href="/pos" class="btn btn-secondary">Shop register →</a>
-            {% endif %}
-            {% block topbar_actions %}{% endblock %}
-        </div>
-    </header>
+    {% include "_app_header.html" %}
 
     <main class="page-wrap">
+        <div class="page-head">
+            <div>
+                <h1>{% block topbar_title %}Bills Records{% endblock %}</h1>
+                <p>{% block topbar_subtitle %}{% endblock %}</p>
+            </div>
+            <div class="page-actions">{% block topbar_actions %}{% endblock %}</div>
+        </div>
         {% block content %}{% endblock %}
     </main>
 

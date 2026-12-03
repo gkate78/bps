@@ -29,30 +29,6 @@ h1 { font-size: 1.5rem; }
 h2 { font-size: 1.15rem; }
 h3 { font-size: 1rem; }
 
-.topbar {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-    padding: 0.7rem 1rem;
-    border-bottom: 1px solid var(--border);
-    background: linear-gradient(120deg, #fff, #f2f7ff);
-}
-.brand { display: flex; flex-direction: column; line-height: 1.1; }
-.brand strong { font-family: "Space Grotesk", sans-serif; font-size: 1.2rem; }
-.brand span { color: var(--muted); font-size: 0.85rem; }
-.nav { display: flex; gap: 0.3rem; flex-wrap: wrap; }
-.nav a {
-    padding: 0.45rem 0.8rem;
-    border-radius: 10px;
-    color: var(--text);
-    text-decoration: none;
-    font-weight: 700;
-}
-.nav a.on { background: #e5edff; color: var(--brand); }
-.nav a.switch { border: 1px solid var(--border); background: #fff; }
-.who { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; color: var(--muted); }
-
 .page { padding: 1rem; display: grid; gap: 1rem; max-width: 1400px; margin: 0 auto; }
 
 .panel {
@@ -167,7 +143,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .quote.error { background: var(--error-bg); color: var(--error-fg); border-color: #f3b4b4; }
 .quote ol { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.3rem; }
 
-.cart { position: sticky; top: 1rem; }
+.cart { position: sticky; top: 112px; } /* under the shared header */
 .parked { display: grid; gap: 0.4rem; }
 .parked-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .parked-list li { display: flex; align-items: center; gap: 0.6rem; background: #fff8e6; border: 1px solid #f1d58f; border-radius: 10px; padding: 0.45rem 0.5rem 0.45rem 0.8rem; max-width: 100%; }
@@ -279,7 +255,6 @@ textarea.code { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
     .page { padding: 0.75rem; }
     .row2, .row3 { grid-template-columns: 1fr; }
     .grid2 { grid-template-columns: 1fr; }
-    .who { margin-left: 0; }
 }
 
 /* Bills payment tab */
@@ -308,3 +283,31 @@ textarea.code { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .stock-table td.actions { white-space: nowrap; }
 .stock-table td { vertical-align: middle; }
 .stock-table .inline-row { margin: 0; }
+
+/* Phones and narrow windows: the sale's count and total at the bottom of the screen (register.js). */
+.sale-bar { display: none; }
+@media (max-width: 900px) {
+    .sale-bar:not([hidden]) {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 25;
+        padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom));
+        background: #fff;
+        border-top: 1px solid var(--border);
+        box-shadow: 0 -6px 18px rgba(6, 31, 68, 0.08);
+    }
+    .sale-bar-count { color: var(--muted); font-weight: 600; }
+    .sale-bar-total { margin-left: auto; font-family: "Space Grotesk", sans-serif; font-size: 1.25rem; }
+    .sale-bar .btn { min-height: 48px; padding: 0 1.4rem; }
+    .page:has(.sale-bar:not([hidden])) { padding-bottom: 5.5rem; }
+}
+/* Phones: smaller service buttons, three to a row, so the sale starts sooner. */
+@media (max-width: 560px) {
+    .svc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+    .svc-btn { min-height: 52px; font-size: 0.85rem; padding: 0.25rem; }
+}

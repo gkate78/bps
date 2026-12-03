@@ -31,6 +31,10 @@ def test_a_new_encoder_does_shop_sales_only(shop):
     assert "Encoder Access" in settings and "ANA TEST" in settings
     r = c.post(f"/admin/settings/encoders/{encoder.id}/rights", data={"load": "1", "cash_in": "1"}, follow_redirects=False)
     assert r.status_code == 303
+    # The Users window shows what each encoder may do at the register.
+    users = {u["phone"]: u for u in c.get("/api/admin/users").json()["users"]}
+    assert users[ENCODER_PHONE]["access"] == ["Load", "Cash-in"]
+    assert 'id="usersList"' in c.get("/admin/records").text
 
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
     assert c.post("/pos/api/sales", json={"lines": [LOAD], "cash": "100"}).status_code == 200

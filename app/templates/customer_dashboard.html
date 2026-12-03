@@ -4,9 +4,6 @@
 {% block topbar_title %}Customer Dashboard{% endblock %}
 {% block topbar_subtitle %}Hello {{ current_user.first_name }} {{ current_user.last_name }}{% endblock %}
 {% block topbar_actions %}
-<form method="post" action="/auth/logout" class="inline-action">
-    <button type="submit" class="btn btn-secondary">Logout</button>
-</form>
 {% endblock %}
 
 {% block content %}

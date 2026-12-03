@@ -1,20 +1,12 @@
 {% extends "base.html" %}
 
-{% block title %}Bills Admin Dashboard{% endblock %}
-{% block topbar_title %}Bills Records Admin{% endblock %}
+{% block title %}Records{% endblock %}
+{% block topbar_title %}Records{% endblock %}
 {% block topbar_subtitle %}Manage imported billing rows with fast table tools.{% endblock %}
 {% block topbar_actions %}
 <a href="{{ '/pos' if pos_enabled else '/entry/form' }}" class="btn btn-primary">Add Record</a>
-<a href="/admin/reconciliation" class="btn btn-secondary">Reconciliation</a>
-{% if payment_channels %}<a href="/admin/channel-balances" class="btn btn-secondary">Card balances</a>{% endif %}
-<a href="/admin/reports" class="btn btn-secondary">Reports</a>
-<a href="/admin/insights" class="btn btn-secondary">Insights</a>
-<a href="/admin/database" class="btn btn-secondary">Database</a>
-<a href="/admin/settings" class="btn btn-secondary">Admin Settings</a>
+{% if payment_channels %}{% endif %}
 <button type="button" class="btn btn-secondary" id="openUsersBtn">Users</button>
-<form method="post" action="/auth/logout" class="inline-action">
-    <button type="submit" class="btn btn-secondary">Logout</button>
-</form>
 {% endblock %}
 
 {% block content %}
@@ -159,56 +151,64 @@
     <a href="/admin/database?table=record_audit_logs&limit=200" class="btn btn-secondary">Open Audit Logs</a>
 </section>
 
-<dialog id="usersDialog" class="record-dialog users-dialog">
-    <div class="dialog-head">
-        <h3>Users</h3>
-        <div class="topbar-actions">
-            <button type="button" id="openAddUserBtn" class="btn btn-primary">Add User</button>
-            <button type="button" id="closeUsersBtn" class="btn btn-ghost">Close</button>
+<dialog id="usersDialog" class="people-dialog" aria-labelledby="usersTitle">
+    <div class="people-head">
+        <div>
+            <h3 id="usersTitle">Users</h3>
+            <p class="people-sub" id="usersSummary">Loading…</p>
+        </div>
+        <div class="people-head-actions">
+            <button type="button" id="openAddUserBtn" class="btn btn-primary">Add user</button>
+            <button type="button" id="closeUsersBtn" class="people-close" aria-label="Close">&times;</button>
         </div>
     </div>
-    <div class="table-scroll users-table-wrap">
-        <table id="usersTable" class="display users-grid" style="width:100%">
-            <thead>
-                <tr>
-                    <th class="align-center">ID</th>
-                    <th>First Name</th>
-                    <th>Last Name</th>
-                    <th class="align-center">Phone</th>
-                    <th class="align-center">Role</th>
-                    <th class="align-left">Created At</th>
-                </tr>
-            </thead>
-        </table>
+    <div class="people-tools">
+        <input type="search" id="usersSearch" class="people-search" placeholder="Search name or phone" aria-label="Search users">
+        <div class="people-filter" role="group" aria-label="Show">
+            <button type="button" data-role="" class="on">All <span id="usersCountAll">0</span></button>
+            <button type="button" data-role="encoder">Encoders <span id="usersCountEncoder">0</span></button>
+            <button type="button" data-role="customer">Customers <span id="usersCountCustomer">0</span></button>
+        </div>
     </div>
+    <ul class="people-list" id="usersList" aria-live="polite"></ul>
+    <p class="people-foot">Encoders' register access (loads, cash-in, cash-out, bills, End of day) is set in
+        <a href="/admin/settings#encoder-access">Bills settings → Encoder Access</a>.</p>
 </dialog>
 
-<dialog id="addUserDialog" class="app-dialog">
-    <div class="app-dialog-head">
-        <h3>Add User</h3>
-        <button type="button" class="btn btn-ghost" id="closeAddUserBtn">Close</button>
+<dialog id="addUserDialog" class="people-dialog people-form-dialog" aria-labelledby="addUserTitle">
+    <div class="people-head">
+        <div>
+            <h3 id="addUserTitle">Add user</h3>
+            <p class="people-sub">A phone number that's already a user updates that user, PIN included.</p>
+        </div>
+        <button type="button" class="people-close" id="closeAddUserBtn" aria-label="Close">&times;</button>
     </div>
-    <form id="addUserForm" class="auth-form">
-        <label>First Name
-            <input type="text" id="addUserFirstName" required maxlength="80">
-        </label>
-        <label>Last Name
-            <input type="text" id="addUserLastName" required maxlength="80">
-        </label>
-        <label>Phone Number
-            <input type="tel" id="addUserPhone" required minlength="11" maxlength="11" inputmode="numeric" pattern="\d{11}" placeholder="09XXXXXXXXX">
-        </label>
-        <label>4-digit PIN
-            <input type="password" id="addUserPin" required minlength="4" maxlength="4" inputmode="numeric" pattern="\d{4}">
-        </label>
-        <label>Role
-            <select id="addUserRole" required>
-                <option value="encoder">Encoder</option>
-                <option value="customer">Customer</option>
-            </select>
-        </label>
-        <div class="dialog-actions">
-            <button type="submit" class="btn btn-primary">Save User</button>
+    <form id="addUserForm" class="people-form">
+        <div class="people-form-row">
+            <label>First name
+                <input type="text" id="addUserFirstName" required maxlength="80" autocomplete="off">
+            </label>
+            <label>Last name
+                <input type="text" id="addUserLastName" required maxlength="80" autocomplete="off">
+            </label>
+        </div>
+        <div class="people-form-row">
+            <label>Phone number
+                <input type="tel" id="addUserPhone" required minlength="11" maxlength="11" inputmode="numeric" pattern="\d{11}" placeholder="09XXXXXXXXX" autocomplete="off">
+            </label>
+            <label>4-digit PIN
+                <input type="password" id="addUserPin" required minlength="4" maxlength="4" inputmode="numeric" pattern="\d{4}" autocomplete="new-password">
+            </label>
+        </div>
+        <fieldset class="people-roles">
+            <legend>Role</legend>
+            <input type="hidden" id="addUserRole" value="encoder">
+            <button type="button" data-role="encoder" class="on" aria-pressed="true"><strong>Encoder</strong><span>Works the register and payment entry</span></button>
+            <button type="button" data-role="customer" aria-pressed="false"><strong>Customer</strong><span>Sees their own bills only</span></button>
+        </fieldset>
+        <div class="people-form-actions">
+            <button type="button" class="btn btn-ghost" id="cancelAddUserBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save user</button>
         </div>
     </form>
 </dialog>

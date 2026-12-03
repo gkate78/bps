@@ -109,6 +109,10 @@ async def init_db() -> None:
     async with AsyncSessionLocal() as session:
         if await settle_fully_paid(session):
             await session.commit()
+        # The shop's name for the header on every page.
+        from app.branding import load_shop_name
+
+        await load_shop_name(session)
 
 
 async def _pre_alembic_columns(conn) -> None:

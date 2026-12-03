@@ -608,6 +608,26 @@
     const DESIGN_SERVICES = ["TARPAULIN", "ID PICTURE"];  // these go to the designer (Design jobs)
     const hasTarp = () => cart.some((line) => line.kind === "service" && DESIGN_SERVICES.includes((line.name || "").toUpperCase()));
 
+    // ---------- Phones: the sale's count and total at the bottom of the screen ----------
+    let saleInView = false;
+    function updateSaleBar() {
+        const count = cart.reduce((n, line) => n + (line.kind === "service" ? Number(line.qty) || 1 : 1), 0);
+        $("saleBarCount").textContent = `${count} item${count === 1 ? "" : "s"}`;
+        $("saleBarTotal").textContent = peso(cartTotal());
+        $("saleBar").hidden = !cart.length || saleInView;
+    }
+    $("saleBarPay").addEventListener("click", () => {
+        $("checkoutForm").scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(() => (!$("cashIn").closest("[hidden]") ? $("cashIn") : $("saveSale")).focus({ preventScroll: true }), 400);
+    });
+    if ("IntersectionObserver" in window) {
+        // Hidden while the sale's own total and payment are on the screen.
+        new IntersectionObserver((entries) => {
+            saleInView = entries.some((entry) => entry.isIntersecting);
+            updateSaleBar();
+        }).observe($("checkoutForm"));
+    }
+
     function renderCart() {
         const body = $("cartBody");
         if (!cart.length) {
@@ -640,6 +660,7 @@
                 .join("");
         }
         $("cartTotal").textContent = peso(cartTotal());
+        updateSaleBar();
         window.dispatchEvent(new Event("pos:cart-changed"));
         renderCashInRefs();
         updateJob();

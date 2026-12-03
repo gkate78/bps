@@ -15,9 +15,15 @@ def test_signed_out_and_customers_are_kept_out(shop):
 
 
 def test_bps_pages_link_to_the_register(shop):
-    page = shop.client.get("/dashboard").text
-    assert "Shop register" in page
-    assert 'href="/dashboard"' in shop.client.get("/pos").text  # and back to Bills
+    # One header on every page: the shop's name, and the Register and Bills sections to switch between.
+    r = shop.client.post("/admin/settings/business", data={"business_name": "sample print shop", "business_address": "sample st"},
+                         follow_redirects=False)
+    assert r.status_code == 303 and "success" in r.headers["location"]
+    page = shop.client.get("/dashboard", follow_redirects=True).text
+    assert 'class="app-sections"' in page and 'href="/pos"' in page
+    assert "Sample Print Shop" in page  # the business profile's name, saved in Settings
+    register = shop.client.get("/pos").text
+    assert 'href="/admin/records"' in register and 'aria-current="page">Register<' in register
 
 
 def test_receipt_uses_bps_business_profile(shop):

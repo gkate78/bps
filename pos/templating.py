@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, FileSystemLoader
 
+from app import branding
 from app.rights import has_right
 from app.static_version import add_version_filter
 from pos.money import fmt, peso
@@ -17,6 +18,8 @@ templates.env.filters["peso"] = peso
 templates.env.filters["fmt"] = fmt
 templates.env.globals["timedelta"] = timedelta
 templates.env.globals["has_right"] = has_right
+templates.env.globals["pos_enabled"] = True  # register pages exist only when the register is on
+branding.install(templates)
 add_version_filter(templates)
 
 

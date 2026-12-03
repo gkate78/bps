@@ -1,14 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}Admin Settings | Bills Admin{% endblock %}
-{% block topbar_title %}Admin Settings{% endblock %}
+{% block title %}Bills Settings{% endblock %}
+{% block topbar_title %}Bills Settings{% endblock %}
 {% block topbar_subtitle %}Manage business receipt information and encoder accounts.{% endblock %}
 {% block topbar_actions %}
-<a href="/admin/records" class="btn btn-secondary">Back to Records</a>
-<a href="/admin/database" class="btn btn-secondary">Database</a>
-<form method="post" action="/auth/logout" class="inline-action">
-    <button type="submit" class="btn btn-secondary">Logout</button>
-</form>
 {% endblock %}
 
 {% block content %}

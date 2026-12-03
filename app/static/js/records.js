@@ -640,61 +640,127 @@ const closeUsersBtn = document.getElementById("closeUsersBtn");
 const openAddUserBtn = document.getElementById("openAddUserBtn");
 const addUserDialog = document.getElementById("addUserDialog");
 const closeAddUserBtn = document.getElementById("closeAddUserBtn");
+const cancelAddUserBtn = document.getElementById("cancelAddUserBtn");
 const addUserForm = document.getElementById("addUserForm");
 const addUserFirstName = document.getElementById("addUserFirstName");
 const addUserLastName = document.getElementById("addUserLastName");
 const addUserPhone = document.getElementById("addUserPhone");
 const addUserPin = document.getElementById("addUserPin");
 const addUserRole = document.getElementById("addUserRole");
-let usersTableInitialized = false;
-let usersTableInstance = null;
+const usersList = document.getElementById("usersList");
+const usersSearch = document.getElementById("usersSearch");
+const usersSummary = document.getElementById("usersSummary");
+const usersFilter = document.querySelector("#usersDialog .people-filter");
+let allUsers = [];
+let usersRole = "";
 
-function initUsersTableIfNeeded() {
-    if (usersTableInitialized) {
-        return;
+function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+// Names are saved in capitals; show them the way people write them.
+function displayName(value) {
+    return String(value || "").toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (m) => m.toUpperCase());
+}
+
+function displayPhone(value) {
+    const d = String(value || "");
+    return /^\d{11}$/.test(d) ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}` : d;
+}
+
+function joinedOn(value) {
+    const dt = value ? new Date(value) : null;
+    return dt && !Number.isNaN(dt.getTime())
+        ? dt.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+        : "";
+}
+
+function userRow(u) {
+    const first = displayName(u.first_name);
+    const last = displayName(u.last_name);
+    const initials = `${first.charAt(0)}${last.charAt(0)}` || "?";
+    const role = String(u.role || "").toLowerCase();
+    let access = "";
+    if (role === "encoder") {
+        access = u.access && u.access.length
+            ? u.access.map((a) => `<span class="people-chip">${esc(a)}</span>`).join("")
+            : `<span class="people-muted">Shop sales only</span>`;
     }
+    return `<li class="people-row">
+        <span class="people-avatar people-avatar-${esc(role)}" aria-hidden="true">${esc(initials)}</span>
+        <div class="people-main">
+            <strong>${esc(`${first} ${last}`.trim())}</strong>
+            <span class="people-phone">${esc(displayPhone(u.phone))}</span>
+        </div>
+        <div class="people-access">${access}</div>
+        <div class="people-meta">
+            <span class="people-role people-role-${esc(role)}">${esc(role ? role.charAt(0).toUpperCase() + role.slice(1) : "")}</span>
+            <span class="people-muted">Since ${esc(joinedOn(u.created_at))}</span>
+        </div>
+    </li>`;
+}
 
-    const usersTableEl = document.getElementById("usersTable");
-    if (!usersTableEl) {
-        return;
-    }
-
-    usersTableInstance = new DataTable("#usersTable", {
-        processing: true,
-        ajax: {
-            url: "/api/admin/users",
-            dataSrc: "users",
-        },
-        pageLength: 10,
-        autoWidth: false,
-        columns: [
-            { data: "id", className: "align-center" },
-            { data: "first_name" },
-            { data: "last_name" },
-            { data: "phone", render: (d) => `<span class="mono">${d || ""}</span>`, className: "align-center" },
-            {
-                data: "role",
-                className: "align-center",
-                render: (d) => {
-                    const role = String(d || "").toLowerCase();
-                    const roleClass = role === "encoder" ? "role-encoder" : "role-customer";
-                    return `<span class="role-pill ${roleClass}">${role || ""}</span>`;
-                },
-            },
-            { data: "created_at", render: formatDateTime },
-        ],
-        order: [[5, "desc"]],
+function renderUsers() {
+    if (!usersList) return;
+    const q = (usersSearch?.value || "").trim().toLowerCase();
+    const digits = q.replace(/\D/g, "");
+    const shown = allUsers.filter((u) => {
+        if (usersRole && u.role !== usersRole) return false;
+        if (!q) return true;
+        const name = `${u.first_name} ${u.last_name}`.toLowerCase();
+        return name.includes(q) || (digits && String(u.phone || "").includes(digits));
     });
+    usersList.innerHTML = shown.length
+        ? shown.map(userRow).join("")
+        : `<li class="people-empty">${allUsers.length ? "No one matches." : "No users yet. Add an encoder to get started."}</li>`;
+}
 
-    usersTableInitialized = true;
+function updateUserCounts() {
+    const encoders = allUsers.filter((u) => u.role === "encoder").length;
+    const customers = allUsers.filter((u) => u.role === "customer").length;
+    document.getElementById("usersCountAll").textContent = allUsers.length;
+    document.getElementById("usersCountEncoder").textContent = encoders;
+    document.getElementById("usersCountCustomer").textContent = customers;
+    if (usersSummary) {
+        usersSummary.textContent = `${encoders} encoder${encoders === 1 ? "" : "s"} · ${customers} customer${customers === 1 ? "" : "s"}`;
+    }
+}
+
+async function loadUsers() {
+    try {
+        const response = await fetch("/api/admin/users");
+        if (!response.ok) throw new Error();
+        allUsers = (await response.json()).users || [];
+        updateUserCounts();
+        renderUsers();
+    } catch {
+        if (usersSummary) usersSummary.textContent = "Couldn't load the users. Try again.";
+    }
 }
 
 if (usersDialog && openUsersBtn && closeUsersBtn) {
     openUsersBtn.addEventListener("click", () => {
-        initUsersTableIfNeeded();
         usersDialog.showModal();
+        loadUsers();
     });
     closeUsersBtn.addEventListener("click", () => usersDialog.close());
+    usersSearch?.addEventListener("input", renderUsers);
+    usersFilter?.addEventListener("click", (event) => {
+        const btn = event.target.closest("button[data-role]");
+        if (!btn) return;
+        usersRole = btn.dataset.role;
+        usersFilter.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === btn));
+        renderUsers();
+    });
+}
+
+function chooseAddUserRole(role) {
+    if (addUserRole) addUserRole.value = role;
+    addUserDialog?.querySelectorAll(".people-roles button").forEach((b) => {
+        const on = b.dataset.role === role;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
 }
 
 function resetAddUserForm() {
@@ -702,17 +768,21 @@ function resetAddUserForm() {
         return;
     }
     addUserForm.reset();
-    if (addUserRole) {
-        addUserRole.value = "encoder";
-    }
+    chooseAddUserRole("encoder");
 }
 
 if (openAddUserBtn && addUserDialog && closeAddUserBtn) {
     openAddUserBtn.addEventListener("click", () => {
         resetAddUserForm();
         addUserDialog.showModal();
+        addUserFirstName?.focus();
     });
     closeAddUserBtn.addEventListener("click", () => addUserDialog.close());
+    cancelAddUserBtn?.addEventListener("click", () => addUserDialog.close());
+    addUserDialog.querySelector(".people-roles")?.addEventListener("click", (event) => {
+        const btn = event.target.closest("button[data-role]");
+        if (btn) chooseAddUserRole(btn.dataset.role);
+    });
 }
 
 async function saveUser(event) {
@@ -742,10 +812,8 @@ async function saveUser(event) {
     }
 
     addUserDialog.close();
-    if (usersTableInstance) {
-        usersTableInstance.ajax.reload(null, false);
-    }
-    await showMessage("User saved successfully.", "Saved");
+    await loadUsers();
+    await showMessage("User saved.", "Saved");
 }
 
 if (addUserForm) {

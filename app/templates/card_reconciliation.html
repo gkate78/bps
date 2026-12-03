@@ -1,11 +1,10 @@
 {% extends "base.html" %}
 
-{% block title %}Card Reconciliation | Bills Admin{% endblock %}
+{% block title %}Card Reconciliation{% endblock %}
 {% block topbar_title %}Card Reconciliation{% endblock %}
 {% block topbar_subtitle %}Card payments in BPS checked against the bank's card statements.{% endblock %}
 {% block topbar_actions %}
 <a href="/admin/channel-balances" class="btn btn-secondary">Card balances</a>
-<a href="/admin/records" class="btn btn-secondary">Back to Records</a>
 {% endblock %}
 
 {% macro peso(cents) %}{{ "{:,.2f}".format((cents or 0) / 100) }}{% endmacro %}

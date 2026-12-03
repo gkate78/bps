@@ -13,6 +13,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from app import branding
+from app.branding import set_shop_name
 from app.static_version import add_version_filter
 from app.auth import (
     get_current_user_optional,
@@ -69,12 +71,14 @@ from app.biller_categories import CATEGORIES as BILLER_CATEGORIES, guess_categor
 from app.controllers import smwd_controller as smwd
 from app.controllers.bill_controller import _stamp_settled as stamp_settled
 from app.rights import RIGHTS as REGISTER_RIGHTS
+from app.rights import parse as parse_rights
 from app.services import get_confirmation_service
 from app.services.confirmation_service import comms_enabled
 
 router = APIRouter(tags=["bills"])
 templates = Jinja2Templates(directory="app/templates")
 add_version_filter(templates)
+branding.install(templates)
 CUSTOMER_PAYMENT_METHODS = {"CASH", "GCASH", "MAYA", "BDO", "BPI"}
 PROCESSING_PAYMENT_METHODS = {"CASH", "GCASH", "MAYA", "BAYAD", "BPI_CC", "BPI"}
 
@@ -1020,6 +1024,7 @@ async def update_business_settings(
 
     db.add(profile)
     await db.commit()
+    set_shop_name(profile.business_name)  # the header shows it on every page
     return RedirectResponse(url="/admin/settings?success=Business+details+saved", status_code=303)
 
 
@@ -1702,6 +1707,9 @@ async def list_users(db: AsyncSession = Depends(get_db), _: UserAccount = Depend
                 "phone": u.phone,
                 "role": u.role,
                 "created_at": u.created_at.isoformat() if u.created_at else "",
+                # What an encoder may do at the register besides shop sales (Bills settings → Encoder Access).
+                "access": [label for key, label in REGISTER_RIGHTS.items() if key in parse_rights(u.register_rights)]
+                if u.role == "encoder" else [],
             }
             for u in users
         ]
