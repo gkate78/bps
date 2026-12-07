@@ -61,6 +61,7 @@
         <form method="post" action="/pos/stock/restock" class="stack">
             <label>Material
                 <select name="material_id" required>
+                    <option value="" selected disabled>Choose a material</option>
                     {% for m in materials if m.is_active %}<option value="{{ m.id }}">{{ m.name }} ({{ m.unit | lower }})</option>{% endfor %}
                 </select>
             </label>
@@ -80,6 +81,7 @@
         <form method="post" action="/pos/stock/count" class="stack">
             <label>Material
                 <select name="material_id" required>
+                    <option value="" selected disabled>Choose a material</option>
                     {% for m in materials if m.is_active %}<option value="{{ m.id }}">{{ m.name }} — BPS expects {{ '%g' % (m.stock_qty | round(2)) if m.counted_at else '?' }}</option>{% endfor %}
                 </select>
             </label>

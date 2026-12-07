@@ -58,6 +58,8 @@ def test_sales_use_stock_voids_put_it_back_and_restock_averages_cost(shop):
     short, film = m["SHORT BOND PAPER"], m["LAMINATION FILM ID SMALL"]
 
     # Restock: 500 sheets for ₱250 → ₱0.50 each; then 500 for ₱300 → average ₱0.55.
+    # The material lists start blank, so a restock never lands on the first material by mistake.
+    assert shop.client.get("/pos/stock").text.count('<option value="" selected disabled>Choose a material</option>') == 2
     shop.client.post("/pos/stock/restock", data={"material_id": short.id, "qty": "500", "total_cost": "250", "supplier": "sm"})
     shop.client.post("/pos/stock/restock", data={"material_id": short.id, "qty": "500", "total_cost": "300"})
     assert materials(shop)["SHORT BOND PAPER"].avg_cost == 0.55

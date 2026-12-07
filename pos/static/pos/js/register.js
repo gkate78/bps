@@ -716,7 +716,8 @@
         if (isJob()) return cashDue(dueNow());
         const sum = (kinds, f) => cart.filter((l) => kinds.includes(l.kind)).reduce((total, l) => total + f(l), 0);
         // The whole total is rounded to the peso once (₱1,938.46 + ₱843.16 = ₱2,781.62 → ₱2,782), not each part.
-        return cashDue(sum(["service", "load"], lineTotal) + sum(["bill"], (l) => l.total_cents) + sum(["cash_in", "cash_out"], lineTotal));
+        // A double payment paid back is collected like a shop item (the server counts it the same way).
+        return cashDue(sum(["service", "load", "payback"], lineTotal) + sum(["bill"], (l) => l.total_cents) + sum(["cash_in", "cash_out"], lineTotal));
     }
 
     // Split payment: part sent to the shop's GCash/Maya (whole pesos), the rest in cash.
