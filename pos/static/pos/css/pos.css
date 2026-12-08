@@ -168,6 +168,11 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .lines .empty td { color: var(--muted); text-align: center; padding: 1.2rem; }
 .lines tr.editing td { background: #fff6e0; }
 .lines .line-actions { white-space: nowrap; text-align: right; }
+/* A shop item's quantity, changed right in the sale. */
+.qty-edit { display: inline-flex; align-items: center; gap: 0.2rem; }
+.qty-edit .qty-input { width: 3.2em; min-height: 34px; padding: 0.2rem; text-align: center; font-variant-numeric: tabular-nums; }
+.qty-step { width: 30px; min-height: 34px; border: 1px solid var(--border); border-radius: 8px; background: #f6f9ff; font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+.qty-step:disabled { opacity: 0.4; cursor: default; }
 .total-row { display: flex; justify-content: space-between; align-items: baseline; padding: 0.6rem 0.2rem; font-size: 1.2rem; }
 .total-row strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
 .total-row.change strong { color: var(--success-fg); }
@@ -268,6 +273,9 @@ textarea.code { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 }
 @media (max-width: 560px) {
     .page { padding: 0.75rem; }
+    .qty-edit { gap: 0.1rem; }
+    .qty-edit .qty-input { width: 2.4em; }
+    .qty-step { width: 26px; }
     .row2, .row3 { grid-template-columns: 1fr; }
     .grid2 { grid-template-columns: 1fr; }
 }

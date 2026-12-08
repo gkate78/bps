@@ -670,7 +670,7 @@
                     const editBtn = line.kind === "payback" ? "" : `<button type="button" class="btn btn-ghost btn-small" data-edit="${i}" aria-label="Edit ${escapeHtml(line.name)}" title="Edit">✎</button>`;
                     return `<tr class="${editing ? "editing" : ""}">
                         <td><strong>${escapeHtml(line.name)}</strong>${escapeHtml(desc)}${sub ? `<div class="muted small">${escapeHtml(sub)}</div>` : ""}${editing ? '<div class="muted small">Editing…</div>' : ""}</td>
-                        <td class="num">${line.qty}</td>
+                        <td class="num">${line.kind === "service" ? qtyEditor(line, i) : line.qty}</td>
                         <td class="num">${escapeHtml(peso(lineTotal(line)))}</td>
                         <td class="line-actions">${editBtn}<button type="button" class="btn btn-ghost btn-small" data-remove="${i}" aria-label="Remove ${escapeHtml(line.name)}" title="Remove">✕</button></td>
                     </tr>`;
@@ -688,7 +688,46 @@
         updatePayment();
     }
 
+    // A shop item's quantity is changed right in the sale: type it, or tap − and +.
+    function qtyEditor(line, i) {
+        return `<span class="qty-edit">
+            <button type="button" class="qty-step" data-qty-step="-1" data-qty-line="${i}" aria-label="One less ${escapeHtml(line.name)}" ${line.qty <= 1 ? "disabled" : ""}>−</button>
+            <input type="text" inputmode="numeric" class="qty-input" data-qty-line="${i}" value="${line.qty}" aria-label="Quantity of ${escapeHtml(line.name)}">
+            <button type="button" class="qty-step" data-qty-step="1" data-qty-line="${i}" aria-label="One more ${escapeHtml(line.name)}">+</button>
+        </span>`;
+    }
+    function setLineQty(index, qty) {
+        const line = cart[index];
+        if (!line || line.kind !== "service") return;
+        if (!Number.isInteger(qty) || qty < 1 || qty > 10000) {
+            say("Quantity must be a whole number from 1 to 10,000", "error");
+            return renderCart();
+        }
+        line.qty = qty;
+        line.total_cents = toCents(line.unit_price) * qty;
+        if (index === editingIndex) $("svcQty").value = String(qty); // the item is also open in its form
+        renderCart();
+    }
+    $("cartBody").addEventListener("change", (event) => {
+        const input = event.target.closest(".qty-input");
+        if (input) setLineQty(Number(input.dataset.qtyLine), Number(input.value.trim()));
+    });
+    $("cartBody").addEventListener("keydown", (event) => {
+        const input = event.target.closest(".qty-input");
+        if (input && event.key === "Enter") {
+            event.preventDefault(); // not the sale's Save & Print
+            input.blur();
+        }
+    });
+    $("cartBody").addEventListener("focusin", (event) => event.target.closest(".qty-input")?.select());
+
     $("cartBody").addEventListener("click", (event) => {
+        const step = event.target.closest("[data-qty-step]");
+        if (step) {
+            const index = Number(step.dataset.qtyLine);
+            setLineQty(index, (cart[index]?.qty || 0) + Number(step.dataset.qtyStep));
+            return document.querySelector(`.qty-input[data-qty-line="${index}"]`)?.focus({ preventScroll: true });
+        }
         const edit = event.target.closest("[data-edit]");
         if (edit) return editLine(Number(edit.dataset.edit));
         const btn = event.target.closest("[data-remove]");
