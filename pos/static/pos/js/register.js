@@ -620,6 +620,24 @@
         $("checkoutForm").scrollIntoView({ behavior: "smooth", block: "start" });
         setTimeout(() => (!$("cashIn").closest("[hidden]") ? $("cashIn") : $("saveSale")).focus({ preventScroll: true }), 400);
     });
+    // Wide screens: the sale panel is never taller than the space left below it on the screen, so Park and
+    // Save & Print (pinned at its bottom in pos.css) show without scrolling the page.
+    const cartPanel = document.querySelector(".register .cart");
+    if (cartPanel) {
+        let queued = false;
+        const fitCart = () => {
+            queued = false;
+            if (!window.matchMedia("(min-width: 901px)").matches) return (cartPanel.style.maxHeight = "");
+            const top = Math.max(cartPanel.getBoundingClientRect().top, 0);
+            cartPanel.style.maxHeight = `${Math.max(window.innerHeight - top - 12, 320)}px`;
+        };
+        const queueFit = () => { if (!queued) { queued = true; requestAnimationFrame(fitCart); } };
+        window.addEventListener("scroll", queueFit, { passive: true });
+        window.addEventListener("resize", queueFit);
+        new MutationObserver(queueFit).observe(document.querySelector("main") || document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+        fitCart();
+    }
+
     if ("IntersectionObserver" in window) {
         // Hidden while the sale's own total and payment are on the screen.
         new IntersectionObserver((entries) => {
