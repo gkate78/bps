@@ -115,6 +115,7 @@
                         <th class="amount-cell">Bayad rebate</th>
                         <th class="amount-cell">BPI Credit Card</th>
                         <th class="amount-cell">BPI</th>
+                        <th>Other channels</th>
                         <th class="amount-cell">Late Charge</th>
                         <th>Account</th>
                         <th>Active</th>
@@ -134,6 +135,7 @@
                         <td class="amount-cell">{{ "{:,.2f}".format(rule.system_charge_bayad) }}</td>
                         <td class="amount-cell">{{ "{:,.2f}".format(rule.system_charge_bpi_cc) }}</td>
                         <td class="amount-cell">{{ "{:,.2f}".format(rule.system_charge_bpi) }}</td>
+                        <td>{% for code, fee in rule.channel_fees.items() %}{{ code }} {{ "{:,.2f}".format(fee) }}{{ ", " if not loop.last }}{% else %}Channel fees{% endfor %}</td>
                         <td class="amount-cell">{{ "{:,.2f}".format(rule.late_charge) }}{% if rule.late_charge_rate %}{{ " + " if rule.late_charge else "" }}{{ "{:g}".format(rule.late_charge_rate) }}% of bill{% endif %}</td>
                         <td>{{ "Letters + numbers" if rule.account_format == "ALPHANUMERIC" else "Numbers only" }}{% if rule.account_digits %}, {{ rule.account_digits }}{% endif %}</td>
                         <td>{{ "YES" if rule.is_active else "NO" }}</td>
@@ -150,6 +152,7 @@
                                 data-bayad-fee="{{ "{:.2f}".format(rule.bayad_fee or 0) }}"
                                 data-system-charge-bpi-cc="{{ "{:.2f}".format(rule.system_charge_bpi_cc) }}"
                                 data-system-charge-bpi="{{ "{:.2f}".format(rule.system_charge_bpi) }}"
+                                data-channel-fees="{{ rule.channel_fees | tojson | forceescape }}"
                                 data-late-charge="{{ "{:.2f}".format(rule.late_charge) }}"
                                 data-late-charge-rate="{{ "{:g}".format(rule.late_charge_rate or 0) }}"
                                 data-account-digits="{{ rule.account_digits if rule.account_digits else '' }}"
@@ -283,6 +286,11 @@
         <label>System Charge - BPI
             <input type="number" name="system_charge_bpi" id="ruleSystemChargeBpiInput" min="0" step="0.01" value="0">
         </label>
+        {% for channel in payment_channels if channel.is_active %}
+        <label>System Charge - {{ channel.name or channel.code }} (empty: the channel's fee, {{ "{:,.2f}".format(channel.fee or 0) }})
+            <input type="number" name="channel_fee_{{ channel.code }}" class="rule-channel-fee" data-code="{{ channel.code }}" min="0" step="0.01" placeholder="{{ "{:.2f}".format(channel.fee or 0) }}">
+        </label>
+        {% endfor %}
         <label>Late Charge
             <input type="number" name="late_charge" id="ruleLateChargeInput" min="0" step="0.01" value="0">
         </label>
@@ -339,6 +347,7 @@
     const accountFormatInput = document.getElementById("ruleAccountFormatInput");
     const isActiveInput = document.getElementById("ruleIsActiveInput");
     const categoryInput = document.getElementById("ruleCategoryInput");
+    const channelFeeInputs = document.querySelectorAll(".rule-channel-fee");
 
     if (!openBtn || !dialog || !closeDialogBtn || !form || !title || !saveBtn || !cancelBtn) {
         return;
@@ -374,6 +383,7 @@
         accountDigitsInput.value = "";
         accountFormatInput.value = "NUMERIC";
         categoryInput.value = "";
+        channelFeeInputs.forEach(function (input) { input.value = ""; });
         isActiveInput.checked = true;
         billerInput.readOnly = false;
     }
@@ -411,6 +421,12 @@
             accountDigitsInput.value = data.accountDigits || "";
             accountFormatInput.value = data.accountFormat || "NUMERIC";
             categoryInput.value = data.category || "";
+            let channelFees = {};
+            try { channelFees = JSON.parse(data.channelFees || "{}"); } catch (e) { channelFees = {}; }
+            channelFeeInputs.forEach(function (input) {
+                const fee = channelFees[input.dataset.code];
+                input.value = fee === undefined ? "" : Number(fee).toFixed(2);
+            });
             isActiveInput.checked = data.isActive === "1";
             dialog.showModal();
             serviceChargeInput.focus();

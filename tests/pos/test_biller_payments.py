@@ -226,3 +226,38 @@ def test_channel_balance_goes_down_with_each_payment_and_up_when_replenished(sho
     client.post("/admin/channel-balances/CC_SHOP/starting", data={"amount": "8000", "as_of": tomorrow})
     b = asyncio.run(left())
     assert (b["used"], b["left"]) == (0, 8000)
+
+
+def test_a_biller_rule_sets_its_own_fee_for_an_other_channel(shop):
+    """A biller's rule can charge its own fee through a channel from Settings (e.g. a credit line): a ₱300 bill
+    paid through it with a ₱10 fee for that biller takes ₱310 from its funds; other billers pay the channel's fee."""
+    from app.controllers.bill_controller import biller_payout
+
+    client = shop.client
+    client.post("/admin/settings/payment-channels", data={"code": "CREDIT", "name": "Credit line", "fee": "2", "is_active": "1"})
+    assert "System Charge - Credit line" in client.get("/admin/settings").text
+    r = client.post("/admin/settings/biller-rules", data={"biller": "WATER", "service_charge": "15", "channel_fee_CREDIT": "10",
+                                                          "is_active": "1"}, follow_redirects=False)
+    assert "success" in r.headers["location"]
+    client.post("/admin/settings/biller-rules", data={"biller": "MERALCO", "service_charge": "15", "is_active": "1"})
+    with Session(shop.engine) as session:
+        rules = {r.biller: r for r in session.exec(select(BillerRule)).all()}
+        assert rules["WATER"].channel_fees == {"CREDIT": 10} and rules["MERALCO"].channel_fees == {}
+    assert "CREDIT 10.00" in client.get("/admin/settings").text
+    assert "error" in client.post("/admin/settings/biller-rules", data={"biller": "WATER", "channel_fee_CREDIT": "-1"},
+                                  follow_redirects=False).headers["location"]
+
+    client.post("/pos/api/bills", json={"bills": [bill(biller="WATER", amount="300")], "cash": "315"})
+    rec = record(shop)
+    assert client.post(f"/api/records/{rec.id}/payments", json={"amount": 300, "channel": "CREDIT"}).status_code == 200
+    with Session(shop.engine) as session:
+        assert session.exec(select(BillPayment)).one().payout == 310
+
+    maps = {"WATER": {"@CREDIT": 10}, "*": {"CREDIT": 2}}
+    assert biller_payout("WATER", "CREDIT", 300, maps) == 310
+    assert biller_payout("MERALCO", "CREDIT", 300, maps) == 302  # no fee of its own: the channel's
+
+    # Emptying the box goes back to the channel's fee.
+    client.post("/admin/settings/biller-rules", data={"biller": "WATER", "service_charge": "15", "is_active": "1"})
+    with Session(shop.engine) as session:
+        assert session.exec(select(BillerRule).where(BillerRule.biller == "WATER")).one().channel_fees == {}

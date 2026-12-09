@@ -178,6 +178,12 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .total-row.change strong { color: var(--success-fg); }
 .total-row strong.short { color: var(--error-fg); font-size: 1.2rem; }
 label.cash input { font-size: 1.4rem; padding: 0.6rem 0.75rem; }
+/* Change sits beside Cash received, its amount level with the box. */
+.cash-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; align-items: end; }
+.cash-row label.cash { margin: 0; }
+.cash-row label.cash input { width: 100%; }
+.cash-row .total-row { flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 0.2rem; padding: 0 0.2rem 0.35rem; font-size: 1rem; min-width: 0; text-align: right; }
+.cash-row .total-row strong { line-height: 1.2; overflow-wrap: anywhere; }
 details summary { cursor: pointer; font-weight: 600; color: var(--muted); margin-bottom: 0.5rem; }
 
 /* Type-ahead suggestions */

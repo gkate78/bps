@@ -1010,6 +1010,7 @@ async def create_encoder_user(
 
 @router.post("/admin/settings/biller-rules", include_in_schema=False)
 async def upsert_biller_rule(
+    request: Request,
     biller: str = Form(...),
     service_charge: float = Form(0),
     system_charge_cash: float = Form(0),
@@ -1048,6 +1049,20 @@ async def upsert_biller_rule(
         return RedirectResponse(url="/admin/settings?error=Charges+must+not+be+negative+(late+charge+%+up+to+100)", status_code=303)
     if account_digits is not None and account_digits <= 0:
         return RedirectResponse(url="/admin/settings?error=Account+digits+must+be+greater+than+zero", status_code=303)
+    # The biller's own fee through each other payment channel; an empty box keeps the channel's fee.
+    form = await request.form()
+    channel_fees: dict[str, float] = {}
+    for channel in await list_payment_channels(db, active_only=False):
+        raw = str(form.get(f"channel_fee_{channel.code}") or "").strip()
+        if not raw:
+            continue
+        try:
+            fee = float(raw)
+        except ValueError:
+            fee = -1
+        if not 0 <= fee < 1_000_000:
+            return RedirectResponse(url=f"/admin/settings?error={channel.code}+fee+must+be+a+number,+not+negative", status_code=303)
+        channel_fees[channel.code] = round(fee, 2)
     existing = await db.execute(select(BillerRule).where(BillerRule.biller == cleaned_biller))
     rule = existing.scalar_one_or_none()
     if rule is None:
@@ -1084,6 +1099,9 @@ async def upsert_biller_rule(
         rule.category = category
         rule.is_active = is_active is not None
         rule.updated_at = datetime.utcnow()
+    # Fees for inactive channels (no box on the form) are kept.
+    inactive = {c.code for c in await list_payment_channels(db, active_only=False) if not c.is_active}
+    rule.set_channel_fees({**{k: v for k, v in rule.channel_fees.items() if k in inactive}, **channel_fees})
 
     db.add(rule)
     await db.commit()

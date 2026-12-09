@@ -194,6 +194,7 @@ def _normalized_payment_method(value: Optional[str]) -> str:
 
 BUILT_IN_CHANNELS = ("CASH", "GCASH", "MAYA", "BAYAD", "BPI_CC", "BPI")
 OTHER_CHANNELS_KEY = "*"  # in the system charge maps: the other channels' fees, for every biller
+BILLER_CHANNEL_FEE_PREFIX = "@"  # in a biller's system charge map: its own fee through an other channel
 
 
 async def list_payment_channels(db: AsyncSession, active_only: bool = True) -> list:
@@ -230,8 +231,10 @@ def system_charge_maps(rules, channels) -> dict[str, dict[str, float]]:
             "BAYAD_FEE": round(float(item.bayad_fee or 0), 2),
             "BPI_CC": round(float(item.system_charge_bpi_cc or 0), 2),
             "BPI": round(float(item.system_charge_bpi or 0), 2),
+            # The biller's own fee through an other channel, when its rule sets one (e.g. "@GCREDIT").
+            **{f"{BILLER_CHANNEL_FEE_PREFIX}{code}": fee for code, fee in item.channel_fees.items()},
         }
-    # Channels from Settings (e.g. a credit card) cost the same fixed fee per payment whatever the biller.
+    # Channels from Settings (e.g. a credit card) cost a fixed fee per payment, unless the biller's rule sets its own.
     maps[OTHER_CHANNELS_KEY] = {c.code: round(float(c.fee or 0), 2) for c in channels}
     return maps
 
@@ -245,7 +248,8 @@ def biller_payout(biller: Optional[str], channel: Optional[str], amount, system_
     if method == "BAYAD":
         extra = float(rule.get("BAYAD_FEE", 0)) - float(rule.get("BAYAD", 0))
     elif method in system_maps.get(OTHER_CHANNELS_KEY, {}):
-        extra = float(system_maps[OTHER_CHANNELS_KEY][method])  # a fixed fee per payment (e.g. a credit card)
+        # A fixed fee per payment (e.g. a credit card), or the biller's own fee for that channel.
+        extra = float(rule.get(f"{BILLER_CHANNEL_FEE_PREFIX}{method}", system_maps[OTHER_CHANNELS_KEY][method]))
     else:
         extra = float(rule.get(method, 0))
     return round(float(amount or 0) + extra, 2)
