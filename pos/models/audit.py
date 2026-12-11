@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class PosAuditLog(SQLModel, table=True):
@@ -13,4 +14,4 @@ class PosAuditLog(SQLModel, table=True):
     action: str = Field(max_length=40)
     detail_json: Optional[str] = Field(default=None)
     user_id: Optional[int] = Field(default=None, index=True)
-    created_at: datetime = Field(default_factory=datetime.now, index=True, nullable=False)
+    created_at: datetime = Field(default_factory=clock.now, index=True, nullable=False)

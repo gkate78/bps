@@ -7,7 +7,13 @@ from datetime import datetime
 
 os.environ.setdefault("POS_ENABLED", "1")
 
+# Every test runs on the same day and time (BPS-319), so results don't depend on when they're run. The clock still
+# ticks from there (sessions, ordering). Run the suite on another day to check day, month and year boundaries:
+#   BPS_TEST_CLOCK="2026-12-31 10:00" venv/bin/python -m pytest -q
+TEST_CLOCK = os.environ.get("BPS_TEST_CLOCK", "2026-11-18 10:00:00")  # a Wednesday in the middle of a month
+
 import pytest  # noqa: E402
+from freezegun import freeze_time  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402
 from sqlmodel import Session, create_engine  # noqa: E402
@@ -20,6 +26,39 @@ ADMIN_PHONE, ADMIN_PIN = "09171234567", "8642"
 ENCODER_PHONE, ENCODER_PIN = "09170000001", "1357"
 CUSTOMER_PHONE, CUSTOMER_PIN = "09170000002", "2468"
 ALL_RIGHTS = "load,cash_in,cash_out,bills,eod"
+
+
+_clock = freeze_time(TEST_CLOCK, tick=True)
+
+
+def _load_app_code() -> None:
+    """Every app module, loaded before the clock is frozen: models and schemas made after it would see freezegun's
+    stand-in datetime class instead of the real one (pydantic can't describe it)."""
+    import importlib
+    import pkgutil
+
+    import app
+    import pos
+
+    importlib.import_module("main")
+    for package in (app, pos):
+        for module in pkgutil.walk_packages(package.__path__, f"{package.__name__}."):
+            if ".migrations" not in module.name:
+                importlib.import_module(module.name)
+
+
+def pytest_configure(config):
+    """Before the test files are read, so their TODAY constants use the same clock as the app."""
+    _load_app_code()
+    _clock.start()
+
+
+def pytest_unconfigure(config):
+    _clock.stop()
+
+
+def pytest_report_header(config):
+    return f"clock: {TEST_CLOCK} (BPS_TEST_CLOCK)"
 
 
 class Shop:

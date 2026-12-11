@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class Customer(SQLModel, table=True):
@@ -20,5 +21,5 @@ class Customer(SQLModel, table=True):
     # Optional link to app user for customer portal: "bills I've paid"
     user_id: Optional[int] = Field(default=None, foreign_key="user_accounts.id", index=True)
 
-    created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
+    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.utcnow, nullable=False)

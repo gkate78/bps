@@ -3,6 +3,7 @@ from typing import Optional
 
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class PosDayClose(SQLModel, table=True):
@@ -53,7 +54,7 @@ class PosCashMovement(SQLModel, table=True):
     user_id: int = Field(index=True)
     status: str = Field(default="completed", max_length=12)  # completed | voided
     voided_by_user_id: Optional[int] = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.now, nullable=False)
+    created_at: datetime = Field(default_factory=clock.now, nullable=False)
 
     @property
     def drawer_delta_cents(self) -> int:
@@ -71,7 +72,7 @@ class PosDrawerHandover(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     day: date = Field(index=True)
-    handed_at: datetime = Field(default_factory=datetime.now, nullable=False)
+    handed_at: datetime = Field(default_factory=clock.now, nullable=False)
     user_id: int = Field(index=True)  # the outgoing cashier
     counted_cash_cents: int = Field(nullable=False)
     expected_cash_cents: int = Field(default=0, nullable=False)  # as computed when saved

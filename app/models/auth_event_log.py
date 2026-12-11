@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class AuthEventLog(SQLModel, table=True):
@@ -13,4 +14,4 @@ class AuthEventLog(SQLModel, table=True):
     event_type: str = Field(max_length=64, index=True)
     status: str = Field(max_length=32, index=True)
     detail: Optional[str] = Field(default=None, max_length=255)
-    created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False, index=True)
+    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False, index=True)

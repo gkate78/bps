@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class RecordAuditLog(SQLModel, table=True):
@@ -16,4 +17,4 @@ class RecordAuditLog(SQLModel, table=True):
     channel: str = Field(max_length=32, index=True)
     status: str = Field(max_length=20, index=True)
     detail: Optional[str] = Field(default=None, max_length=255)
-    created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False, index=True)
+    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False, index=True)

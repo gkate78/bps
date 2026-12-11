@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class PosMaterial(SQLModel, table=True):
@@ -62,4 +63,4 @@ class PosStockMove(SQLModel, table=True):
     reason: Optional[str] = Field(default=None, max_length=20)  # rejects: MISPRINT, PAPER JAM, CUSTOMER REPRINT, OTHER
     note: Optional[str] = Field(default=None, max_length=160)
     user_id: Optional[int] = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.now, nullable=False, index=True)
+    created_at: datetime = Field(default_factory=clock.now, nullable=False, index=True)

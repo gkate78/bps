@@ -45,6 +45,26 @@ jobs:
       - name: App starts on an empty database
         run: scripts/smoke_test.sh python
 
+  # The tests again on days where dates go wrong (tests/conftest.py fixes the clock; BPS-319).
+  dates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        clock: ["2026-11-30 10:00", "2026-12-31 10:00", "2028-02-29 10:00"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - name: Install the locked packages (hashes checked)
+        run: pip install --require-hashes -r requirements-dev.txt
+      - name: Tests on ${{ matrix.clock }}
+        env:
+          BPS_TEST_CLOCK: ${{ matrix.clock }}
+        run: pytest -q
+
   docker:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

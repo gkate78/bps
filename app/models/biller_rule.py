@@ -5,6 +5,7 @@ from typing import Optional
 from app.money import money_column
 import sqlalchemy as sa
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class BillerRule(SQLModel, table=True):
@@ -34,8 +35,8 @@ class BillerRule(SQLModel, table=True):
     # Kind of bill for reports (ELECTRICITY, WATER, INTERNET, ...); see app/biller_categories.py.
     category: str = Field(default="", max_length=30, nullable=False)
     is_active: bool = Field(default=True, nullable=False, index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
+    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
 
     @property
     def channel_fees(self) -> dict[str, float]:

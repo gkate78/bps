@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 DEFAULT_RECEIPT_FOOTER = "THIS IS NOT AN OFFICIAL RECEIPT"
 
@@ -43,7 +44,7 @@ class PosSettings(SQLModel, table=True):
     # Who new tarpaulin jobs go to (a staff user id); admins can reassign each job.
     tarp_designer_user_id: Optional[int] = Field(default=None)
 
-    updated_at: datetime = Field(default_factory=datetime.now, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.now, nullable=False)
 
 
 class PosFeeBracket(SQLModel, table=True):

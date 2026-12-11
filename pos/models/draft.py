@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class PosDraft(SQLModel, table=True):
@@ -21,4 +22,4 @@ class PosDraft(SQLModel, table=True):
     summary: str = Field(default="", max_length=300)
     total_cents: int = Field(default=0, nullable=False)
     data_json: str
-    updated_at: datetime = Field(default_factory=datetime.now, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.now, nullable=False)

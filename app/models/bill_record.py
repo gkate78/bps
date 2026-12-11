@@ -3,13 +3,14 @@ from typing import Optional
 
 from app.money import money_column
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class BillRecord(SQLModel, table=True):
     __tablename__ = "bill_records"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    txn_datetime: datetime = Field(default_factory=datetime.now, index=True, nullable=False)
+    txn_datetime: datetime = Field(default_factory=clock.now, index=True, nullable=False)
     txn_date: date = Field(index=True)
     account: str = Field(max_length=64, index=True)
     biller: str = Field(max_length=120, index=True)
@@ -50,5 +51,5 @@ class BillRecord(SQLModel, table=True):
     # fixed at that time so a later change to a fee or rule doesn't rewrite past days (app/payouts.py).
     biller_payout: Optional[float] = Field(default=None, sa_column=money_column("biller_payout", nullable=True, default=None))
 
-    created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
+    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.utcnow, nullable=False)

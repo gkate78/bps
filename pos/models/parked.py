@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class PosParkedTxn(SQLModel, table=True):
@@ -19,4 +20,4 @@ class PosParkedTxn(SQLModel, table=True):
     total_cents: int = Field(default=0, nullable=False)
     data_json: str
     parked_by_user_id: Optional[int] = Field(default=None)
-    parked_at: datetime = Field(default_factory=datetime.now, index=True, nullable=False)
+    parked_at: datetime = Field(default_factory=clock.now, index=True, nullable=False)

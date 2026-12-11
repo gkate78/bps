@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class PosWalletTxn(SQLModel, table=True):
@@ -40,4 +41,4 @@ class PosWalletTxn(SQLModel, table=True):
     voided_by_user_id: Optional[int] = Field(default=None)
     voided_at: Optional[datetime] = Field(default=None)
 
-    created_at: datetime = Field(default_factory=datetime.now, index=True, nullable=False)
+    created_at: datetime = Field(default_factory=clock.now, index=True, nullable=False)

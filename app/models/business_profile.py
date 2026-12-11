@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class BusinessProfile(SQLModel, table=True):
@@ -28,5 +29,5 @@ class BusinessProfile(SQLModel, table=True):
     receipt_show_business_tin: bool = Field(default=False, nullable=False)
     receipt_show_footer: bool = Field(default=True, nullable=False)
 
-    created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
+    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.utcnow, nullable=False)

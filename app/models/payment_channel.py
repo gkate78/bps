@@ -3,6 +3,7 @@ from typing import Optional
 
 from app.money import money_column
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class PaymentChannel(SQLModel, table=True):
@@ -19,8 +20,8 @@ class PaymentChannel(SQLModel, table=True):
     # Funds on hand (e.g. the card's available credit) as of balance_since; payments after it lower it.
     starting_balance: Optional[float] = Field(default=None, sa_column=money_column("starting_balance", nullable=True, default=None))
     balance_since: Optional[datetime] = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
+    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
 
 
 class PaymentChannelEntry(SQLModel, table=True):
@@ -32,7 +33,7 @@ class PaymentChannelEntry(SQLModel, table=True):
     channel_id: int = Field(foreign_key="payment_channels.id", index=True)
     kind: str = Field(default="replenish", max_length=16)  # replenish | adjust
     amount: float = Field(default=0, sa_column=money_column("amount"))  # pesos; replenish > 0, adjust + or −
-    entry_at: datetime = Field(default_factory=datetime.now, nullable=False)
+    entry_at: datetime = Field(default_factory=clock.now, nullable=False)
     note: Optional[str] = Field(default=None, max_length=200)
     created_by_user_id: Optional[int] = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.now, nullable=False)
+    created_at: datetime = Field(default_factory=clock.now, nullable=False)

@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Field, SQLModel
+from app import clock
 
 
 class PosTarpJob(SQLModel, table=True):
@@ -18,6 +19,6 @@ class PosTarpJob(SQLModel, table=True):
     status: str = Field(default="layout", max_length=12, index=True)
     specs: Optional[str] = Field(default=None, max_length=1000)  # what the customer wants, typed at the register
     notes: Optional[str] = Field(default=None, max_length=500)  # the designer's own notes
-    created_at: datetime = Field(default_factory=datetime.now, nullable=False)
-    updated_at: datetime = Field(default_factory=datetime.now, nullable=False)
+    created_at: datetime = Field(default_factory=clock.now, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.now, nullable=False)
     claimed_at: Optional[datetime] = Field(default=None)
