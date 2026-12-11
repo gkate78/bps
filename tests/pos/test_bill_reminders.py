@@ -81,7 +81,7 @@ def test_payback_alone_and_voided(shop):
     setup(shop)
     client = shop.client
     r = client.post("/pos/api/sales", json={"lines": [payback(), payback()], "cash": "6000"})
-    assert r.status_code == 400 and "already paid back" in r.json()["detail"]
+    assert r.status_code == 400 and "in this sale twice" in r.json()["detail"]
     r = client.post("/pos/api/sales", json={"lines": [payback()], "is_job_order": True, "customer_name": "X", "down_payment": "1"})
     assert r.status_code == 400 and "job order" in r.json()["detail"]
     r = client.post("/pos/api/sales", json={"lines": [payback()], "cash": "2685"})  # ₱2,684.73 → ₱2,685
@@ -96,3 +96,36 @@ def test_payback_alone_and_voided(shop):
 def test_reminders_need_a_signed_in_cashier(shop):
     shop.client.post("/auth/logout")
     assert shop.client.get("/pos/api/bills/reminders?account=1").status_code == 401
+
+
+def test_paid_back_a_part_at_a_time(shop):
+    """The customer pays back only part of a double payment: the reminder stays with what's left until it's all back."""
+    setup(shop)
+    client = shop.client
+    part = {"kind": "payback", "reference": "REF-DOUBLE", "amount": "1000"}
+    r = client.post("/pos/api/sales", json={"lines": [part], "cash": "1000"})
+    assert r.status_code == 200, r.text
+    first = r.json()
+    (left,) = reminders(client, account="1980595543")
+    assert (left["paid_back_cents"], left["left_cents"]) == (100000, 168473)
+    assert "PART, ₱1,684.73 LEFT" in client.get(f"/pos/receipt/sale/{first['id']}").text
+
+    # More than what's left, zero or a bad amount: refused.
+    for amount, words in (("1684.74", "only ₱1,684.73 is left"), ("0", "more than zero"), ("abc", "must be a number")):
+        r = client.post("/pos/api/sales", json={"lines": [dict(part, amount=amount)], "cash": "2000"})
+        assert r.status_code == 400 and words in r.json()["detail"], (amount, r.text)
+
+    # No amount: all that's left. Then nothing more to pay back.
+    r = client.post("/pos/api/sales", json={"lines": [payback()], "cash": "1685"})
+    assert r.status_code == 200, r.text
+    assert reminders(client, account="1980595543") == []
+    r = client.post("/pos/api/sales", json={"lines": [part], "cash": "1000"})
+    assert r.status_code == 400 and "already paid back" in r.json()["detail"]
+    page = client.get("/pos/summary").text
+    assert "Double payments paid back by customers: 2, ₱2,684.73" in page
+
+    # Voiding the first part brings back what it paid.
+    from tests.conftest import ADMIN_PIN
+    assert client.post(f"/pos/api/sales/{first['id']}/void", json={"reason": "wrong", "admin_pin": ADMIN_PIN}).status_code == 200
+    (left,) = reminders(client, account="1980595543")
+    assert left["left_cents"] == 100000

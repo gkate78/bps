@@ -250,21 +250,24 @@
     // (noted "DOUBLE PAYMENT ..." in Bills records). Shown until the account's next bill is saved.
     let reminderSeq = 0;
     let reminders = [];
-    // In the shop sale the customer pays it back with this sale (in full); the Bills tab only reminds.
+    // In the shop sale the customer pays it back with this sale (all that's left, or a part); the Bills tab only reminds.
     function renderReminders() {
         const box = $("billReminder");
         const added = window.registerPaybacks?.() || [];
         box.innerHTML = reminders
             .map((r, i) => {
                 const amount = peso(Math.round(r.bill_amt * 100));
+                const left = r.left_cents ?? Math.round(r.bill_amt * 100);
+                const sofar = r.paid_back_cents ? ` ${peso(r.paid_back_cents)} paid back so far, ${peso(left)} left.` : "";
                 const action = !inShop
                     ? `<div class="small">To collect it, ring up this customer in the Sale tab and add it there.</div>`
                     : added.includes(r.reference)
-                      ? `<div class="small"><strong>✓ ${escapeHtml(amount)} paid back is in this sale.</strong></div>`
-                      : `<button type="button" class="btn btn-secondary btn-small" data-payback="${i}">Add ${escapeHtml(amount)} paid back to this sale</button>`;
+                      ? `<div class="small"><strong>✓ Paid back is in this sale.</strong></div>`
+                      : `<button type="button" class="btn btn-secondary btn-small" data-payback="${i}">Add ${escapeHtml(peso(left))} paid back to this sale</button>
+                         <div class="small muted">Paying only a part? Type it in the line's amount in the sale.</div>`;
                 return `<div>⚠ <strong>Paid twice before:</strong> ${escapeHtml(r.biller)} ${escapeHtml(r.account)} (${escapeHtml(r.customer_name)}),
                     bill of ${escapeHtml(amount)} on ${escapeHtml(r.txn_date || "")} (${escapeHtml(r.reference || "")}).
-                    Note: ${escapeHtml(r.notes || "")}. Collect it back from the customer.${action}</div>`;
+                    Note: ${escapeHtml(r.notes || "")}. Collect it back from the customer.${escapeHtml(sofar)}${action}</div>`;
             })
             .join("");
         box.hidden = !reminders.length;

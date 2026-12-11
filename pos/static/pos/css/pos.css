@@ -359,3 +359,5 @@ table.breakdown tr.muted td { color: var(--muted); }
 .pending-line strong { color: var(--text); }
 table.breakdown th.num { text-align: right; }
 .pending-line + h3 { margin-top: 1rem; }
+/* A double payment paid back: its amount is typed in the line (a part, up to what's left). */
+.qty-input.pay-amount { width: 7.5em; min-height: 34px; padding: 0.2rem 0.4rem; text-align: right; font-variant-numeric: tabular-nums; }

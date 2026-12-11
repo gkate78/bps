@@ -493,23 +493,25 @@
         renderCart();
     });
 
-    // ---------- A double payment paid back (from the bill form's reminder; the full bill amount) ----------
+    // ---------- A double payment paid back (from the bill form's reminder: what's left of it, or a part) ----------
     window.registerPaybacks = () => cart.filter((l) => l.kind === "payback").map((l) => l.reference);
     window.addEventListener("pos:payback", (event) => {
         const r = event.detail;
         if (!r?.reference) return;
         if (cart.some((l) => l.kind === "payback" && l.reference === r.reference)) return say("It's already in this sale", "error");
+        const left = r.left_cents ?? Math.round(r.bill_amt * 100);
         cart.push({
             kind: "payback",
             name: "DOUBLE PAYMENT PAID BACK",
             description: `${r.biller} ${r.account} (${r.reference})`,
             reference: r.reference,
             qty: 1,
-            total_cents: Math.round(r.bill_amt * 100),
+            total_cents: left,
+            left_cents: left, // the most this sale can pay back
         });
         if (!$("custName").value.trim()) $("custName").value = r.customer_name || "";
         renderCart();
-        say(`Added ${peso(Math.round(r.bill_amt * 100))} paid back for ${r.reference}`, "success");
+        say(`Added ${peso(left)} paid back for ${r.reference}. Paying only a part? Type it in the line's amount.`, "success");
     });
 
     function billDetail(line) {
@@ -662,6 +664,8 @@
                                 ? cashOutDetail(line)
                                 : line.kind === "bill"
                                   ? billDetail(line)
+                                : line.kind === "payback" && line.left_cents && line.total_cents < line.left_cents
+                                  ? `part: ${peso(line.left_cents - line.total_cents)} left to pay back after this`
                               : line.qty > 1
                                 ? `${peso(toCents(line.unit_price))} each`
                                 : "";
@@ -671,7 +675,7 @@
                     return `<tr class="${editing ? "editing" : ""}">
                         <td><strong>${escapeHtml(line.name)}</strong>${escapeHtml(desc)}${sub ? `<div class="muted small">${escapeHtml(sub)}</div>` : ""}${editing ? '<div class="muted small">Editing…</div>' : ""}</td>
                         <td class="num">${line.kind === "service" ? qtyEditor(line, i) : line.qty}</td>
-                        <td class="num">${escapeHtml(peso(lineTotal(line)))}</td>
+                        <td class="num">${line.kind === "payback" ? paybackEditor(line, i) : escapeHtml(peso(lineTotal(line)))}</td>
                         <td class="line-actions">${editBtn}<button type="button" class="btn btn-ghost btn-small" data-remove="${i}" aria-label="Remove ${escapeHtml(line.name)}" title="Remove">✕</button></td>
                     </tr>`;
                 })
@@ -696,6 +700,22 @@
             <button type="button" class="qty-step" data-qty-step="1" data-qty-line="${i}" aria-label="One more ${escapeHtml(line.name)}">+</button>
         </span>`;
     }
+    // A double payment can be paid back a part at a time: the amount is typed in the line (up to what's left).
+    function paybackEditor(line, i) {
+        return `<input type="text" inputmode="decimal" class="qty-input pay-amount" data-pay-line="${i}" value="${(line.total_cents / 100).toFixed(2)}" aria-label="Amount paid back">`;
+    }
+    function setPayback(index, text) {
+        const line = cart[index];
+        if (!line || line.kind !== "payback") return;
+        const cents = toCents(text);
+        const most = line.left_cents || line.total_cents;
+        if (!cents || cents <= 0 || cents > most) {
+            say(`Paid back must be more than zero and at most ${peso(most)}`, "error");
+            return renderCart();
+        }
+        line.total_cents = cents;
+        renderCart();
+    }
     function setLineQty(index, qty) {
         const line = cart[index];
         if (!line || line.kind !== "service") return;
@@ -710,6 +730,7 @@
     }
     $("cartBody").addEventListener("change", (event) => {
         const input = event.target.closest(".qty-input");
+        if (input?.dataset.payLine) return setPayback(Number(input.dataset.payLine), input.value.trim());
         if (input) setLineQty(Number(input.dataset.qtyLine), Number(input.value.trim()));
     });
     $("cartBody").addEventListener("keydown", (event) => {
@@ -941,7 +962,7 @@
     // What the server needs for each item (the rest is for the screen).
     function linePayload(line) {
         if (line.kind === "bill") return { kind: "bill", bill: line.bill };
-        if (line.kind === "payback") return { kind: "payback", reference: line.reference };
+        if (line.kind === "payback") return { kind: "payback", reference: line.reference, amount: (line.total_cents / 100).toFixed(2) };
         if (line.kind === "cash_in" || line.kind === "cash_out") {
             const { kind, wallet_id, mobile_no, amount, reference, fee_mode } = line;
             return { kind, wallet_id, mobile_no, amount, reference, fee_mode: fee_mode || "deducted" };

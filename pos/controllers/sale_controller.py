@@ -20,9 +20,9 @@ from pos.fees import (
     quote_personal_wallet,
     quote_wallet,
 )
-from pos.money import MoneyError, cash_due_cents, to_cents, to_cents_optional
+from pos.money import MoneyError, cash_due_cents, peso, to_cents, to_cents_optional
 from pos.models import PosNetwork, PosSale, PosSaleBill, PosSaleLine, PosSalePayment, PosService, PosWallet, PosWalletTxn
-from pos.schemas import BalancePaymentIn, SaleIn, WalletTxnIn
+from pos.schemas import BalancePaymentIn, SaleIn, SaleLineIn, WalletTxnIn
 
 MAX_QTY = 10_000
 PERSONAL_LABELS = {"paid": "personal, no fees", "shop": "personal, from shop funds"}
@@ -127,41 +127,64 @@ EXTRA_KINDS = ("cash_in", "cash_out", "bill")  # paid together with the sale, sa
 PAYBACK_NAME = "DOUBLE PAYMENT PAID BACK"
 
 
-async def paid_back_references(db: AsyncSession, references: list[str]) -> set[str]:
-    """Bills (by BPS reference) whose double payment was already paid back in a sale that wasn't voided."""
+async def paid_back_cents(db: AsyncSession, references: list[str]) -> dict[str, int]:
+    """How much of each double payment (by the bill's BPS reference) customers have paid back, in sales not voided."""
     if not references:
-        return set()
+        return {}
     rows = await db.execute(
-        select(PosSaleLine.reference)
+        select(PosSaleLine.reference, func.sum(PosSaleLine.line_total_cents))
         .join(PosSale, PosSale.id == PosSaleLine.sale_id)
         .where(PosSaleLine.kind == "payback", PosSaleLine.reference.in_(references), PosSale.status == "completed")
+        .group_by(PosSaleLine.reference)
     )
-    return {ref for ref in rows.scalars().all() if ref}
+    return {ref: int(total or 0) for ref, total in rows.all() if ref}
 
 
-async def _payback_line(db: AsyncSession, reference: Optional[str], seen: set[str]) -> PosSaleLine:
-    """The customer pays back, in full, a bill the shop paid twice to the biller (noted DOUBLE PAYMENT)."""
-    ref = clean_text(reference, 60)
+def _bill_cents(amount) -> int:
+    return int(round(float(amount or 0) * 100))
+
+
+async def _payback_line(db: AsyncSession, line: SaleLineIn, seen: set[str]) -> PosSaleLine:
+    """The customer pays back a bill the shop paid twice to the biller (noted DOUBLE PAYMENT): all that's left of it,
+    or a part (line.amount); the reminder stays until it's all paid back."""
+    ref = clean_text(line.reference, 60)
     bill = ref and (await db.execute(select(BillRecord).where(BillRecord.reference == ref))).scalars().first()
     if not bill:
         raise PosError(f"Paid back: bill {ref or '?'} not found in Bills records")
     if "DOUBLE" not in (bill.notes or "").upper():
         raise PosError(f"Paid back: bill {ref} isn't noted as a double payment")
-    if ref in seen or await paid_back_references(db, [ref]):
-        raise PosError(f"Paid back: the double payment on {ref} was already paid back")
+    if ref in seen:
+        raise PosError(f"Paid back: {ref} is in this sale twice")
     seen.add(ref)
-    amount = int(round(float(bill.bill_amt or 0) * 100))
-    if amount <= 0:
+    owed = _bill_cents(bill.bill_amt)
+    if owed <= 0:
         raise PosError(f"Paid back: bill {ref} has no amount")
+    left = owed - (await paid_back_cents(db, [ref])).get(ref, 0)
+    if left <= 0:
+        raise PosError(f"Paid back: the double payment on {ref} was already paid back")
+    amount = left
+    if str(line.amount or "").strip():
+        try:
+            amount = to_cents(line.amount, field="Paid back amount")
+        except MoneyError as exc:
+            raise PosError(str(exc)) from exc
+        if amount <= 0:
+            raise PosError("Paid back: the amount must be more than zero")
+        if amount > left:
+            raise PosError(f"Paid back: only {peso(left)} is left to pay back on {ref}")
+    after = left - amount
+    part = f" · part, {peso(after)} left" if after else ""
     return PosSaleLine(
         kind="payback",
         service_name=PAYBACK_NAME,
-        description=clean_text(f"{bill.biller} {bill.account} ({ref})", 160),
+        description=clean_text(f"{bill.biller} {bill.account} ({ref}){part}", 160),
         qty=1,
         unit_price_cents=amount,
         line_total_cents=amount,
         reference=ref,
     )
+
+
 BANKS = ("BDO", "BPI")
 MAX_SALE_BILLS = 20
 
@@ -250,7 +273,7 @@ async def create_sale(db: AsyncSession, data: SaleIn, user: User) -> PosSale:
                 raise PosError("A double payment paid back can't be in a personal sale")
             if data.is_job_order:
                 raise PosError("A double payment paid back can't be in a job order. Ring it up separately.")
-            lines.append(await _payback_line(db, line.reference, paid_back))
+            lines.append(await _payback_line(db, line, paid_back))
             continue
         if line.kind == "service":
             service = await _get_active(db, PosService, line.service_id, "service")

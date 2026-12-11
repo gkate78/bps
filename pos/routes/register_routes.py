@@ -184,10 +184,14 @@ async def bill_reminders(
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Earlier bills paid twice to the biller for this account or CP number, not yet paid back by the customer."""
+    """Earlier bills paid twice to the biller for this account or CP number, not yet all paid back by the customer
+    (with how much was paid back so far and what's left)."""
     items = await double_payment_reminders(db, account=account, phone=phone)
-    done = await sales.paid_back_references(db, [r["reference"] for r in items if r["reference"]])
-    return [r for r in items if r["reference"] not in done]
+    paid = await sales.paid_back_cents(db, [r["reference"] for r in items if r["reference"]])
+    for r in items:
+        r["paid_back_cents"] = paid.get(r["reference"], 0)
+        r["left_cents"] = int(round(r["bill_amt"] * 100)) - r["paid_back_cents"]
+    return [r for r in items if r["left_cents"] > 0]
 
 
 @router.get("/api/bills/statement")
