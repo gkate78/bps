@@ -41,77 +41,18 @@ async def init_db() -> None:
 
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
-        # Enforce unique account on customer_accounts: dedupe (keep one per account) then add index.
-        await conn.execute(
-            text(
-                "DELETE FROM customer_accounts WHERE id NOT IN ("
-                "SELECT MAX(id) FROM customer_accounts GROUP BY account)"
-            )
-        )
-        await conn.execute(
-            text("DROP INDEX IF EXISTS uq_customer_account_biller")
-        )
-        await conn.execute(
-            text(
-                "CREATE UNIQUE INDEX IF NOT EXISTS uq_customer_account "
-                "ON customer_accounts(account)"
-            )
-        )
         if state == "pre_alembic":
             await _pre_alembic_columns(conn)
-        # Data normalization: keep form text fields uppercase in existing rows.
-        await conn.execute(
-            text(
-                """
-                UPDATE user_accounts
-                SET
-                    first_name = UPPER(TRIM(first_name)),
-                    last_name = UPPER(TRIM(last_name))
-                """
-            )
-        )
-        await conn.execute(
-            text(
-                """
-                UPDATE business_profiles
-                SET
-                    business_name = UPPER(TRIM(business_name)),
-                    business_address = UPPER(TRIM(business_address)),
-                    business_phone = CASE WHEN business_phone IS NULL THEN NULL ELSE UPPER(TRIM(business_phone)) END,
-                    business_email = CASE WHEN business_email IS NULL THEN NULL ELSE UPPER(TRIM(business_email)) END,
-                    tin_number = CASE WHEN tin_number IS NULL THEN NULL ELSE UPPER(TRIM(tin_number)) END,
-                    receipt_footer = CASE WHEN receipt_footer IS NULL THEN NULL ELSE UPPER(TRIM(receipt_footer)) END
-                """
-            )
-        )
-        await conn.execute(
-            text(
-                """
-                UPDATE bill_records
-                SET
-                    account = UPPER(TRIM(account)),
-                    biller = UPPER(TRIM(biller)),
-                    customer_name = UPPER(TRIM(customer_name)),
-                    cp_number = UPPER(TRIM(cp_number)),
-                    notes = CASE WHEN notes IS NULL THEN NULL ELSE UPPER(TRIM(notes)) END,
-                    reference = CASE WHEN reference IS NULL THEN NULL ELSE UPPER(TRIM(reference)) END
-                """
-            )
-        )
-
+        # Data is changed only by Alembic revisions (backup first) or when rows are saved, never here (DEC-110).
 
     # Schema changes from now on are Alembic revisions (app/migrations); a copy is saved before any runs.
     await asyncio.to_thread(run_migrations, sync_url, db_file, state)
 
-    # Bills already fully paid to the biller in parts but still Pending (e.g. the balance rule changed) are Processed.
-    from app.controllers.bill_controller import settle_fully_paid
+    # The shop's name for the header on every page. (Bills fully paid in parts are marked Processed when the last
+    # payment is saved; the one-time pass for the 11-29 balance rule left startup in DEC-110.)
+    from app.branding import load_shop_name
 
     async with AsyncSessionLocal() as session:
-        if await settle_fully_paid(session):
-            await session.commit()
-        # The shop's name for the header on every page.
-        from app.branding import load_shop_name
-
         await load_shop_name(session)
 
 

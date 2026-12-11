@@ -24,3 +24,4 @@ __all__ = [
 ]
 
 import app.payouts  # noqa: E402,F401  (fixes each payout to the biller when it's saved)
+import app.uppercase  # noqa: E402,F401  (uppercases and trims names, accounts, notes... when they're saved)

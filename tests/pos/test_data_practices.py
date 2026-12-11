@@ -90,7 +90,7 @@ def test_migration_from_pesos_to_centavos_and_back(tmp_path):
                         (84316, 85816, 4184, 200001, 83716),   # Bayad: − 6.00 rebate
                         (29, 29, 0, None, None)]               # not paid to the biller yet
         assert conn.execute("SELECT service_charge_cents, system_charge_cash_cents FROM biller_rules").fetchone() == (1500, 250)
-        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0005_biller_channel_fees",)
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0006_startup_data_steps",)
         # Biller rules start with no fees of their own for the other payment channels.
         assert conn.execute("SELECT channel_fees_json FROM biller_rules").fetchone() == ("{}",)
         # amt2 was an old copy of the late charge: dropped, after copying one kept only there.
@@ -105,3 +105,68 @@ def test_migration_from_pesos_to_centavos_and_back(tmp_path):
     with sqlite3.connect(db) as conn:
         assert conn.execute("SELECT bill_amt, total, statement_amt FROM bill_records ORDER BY id").fetchall() == [
             (1923.46, 1938.46, None), (843.16, 858.16, 2000.01), (0.29, 0.29, None)]
+
+
+def test_startup_data_steps_run_once_as_a_migration(tmp_path):
+    """Migration 0006 does once what startup used to do every time: one customer account per account number (with a
+    unique index), and names, accounts, notes and references in uppercase. A second run changes nothing."""
+    from alembic import command
+
+    from app.migrate import _config
+
+    db = tmp_path / "old.db"
+    url = f"sqlite:///{db}"
+    with sqlite3.connect(db) as conn:
+        conn.executescript("""
+            CREATE TABLE customer_accounts (id INTEGER PRIMARY KEY, account VARCHAR(64), biller VARCHAR(120),
+                customer_name VARCHAR(160), phone VARCHAR(11));
+            CREATE UNIQUE INDEX uq_customer_account_biller ON customer_accounts(account, biller);
+            INSERT INTO customer_accounts VALUES (1, '111', 'MERALCO', 'OLD NAME', '09170000001'),
+                                                 (2, '111', 'WATER', 'NEW NAME', '09170000001'),
+                                                 (3, '222', 'MERALCO', 'OTHER', '09170000002');
+            CREATE TABLE user_accounts (id INTEGER PRIMARY KEY, first_name VARCHAR, last_name VARCHAR);
+            INSERT INTO user_accounts VALUES (1, ' ana ', 'cruz');
+            CREATE TABLE bill_records (id INTEGER PRIMARY KEY, account VARCHAR, biller VARCHAR, customer_name VARCHAR,
+                cp_number VARCHAR, notes VARCHAR, reference VARCHAR);
+            INSERT INTO bill_records VALUES (1, 'sss1a ', 'meralco', 'juan', '0917', NULL, 'ref-1'),
+                                            (2, 'X1', 'WATER', 'MARIA', '0918', 'double payment', NULL);
+            CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY);
+            INSERT INTO alembic_version VALUES ('0005_biller_channel_fees');
+        """)
+    command.upgrade(_config(url), "0006_startup_data_steps")
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT id, account, customer_name FROM customer_accounts ORDER BY id").fetchall() == [
+            (2, "111", "NEW NAME"), (3, "222", "OTHER")]  # the newest row of each account is kept
+        indexes = {r[1]: r[2] for r in conn.execute("PRAGMA index_list(customer_accounts)")}
+        assert indexes.get("uq_customer_account") == 1 and "uq_customer_account_biller" not in indexes
+        assert conn.execute("SELECT first_name, last_name FROM user_accounts").fetchone() == ("ANA", "CRUZ")
+        assert conn.execute("SELECT account, biller, customer_name, notes, reference FROM bill_records ORDER BY id").fetchall() == [
+            ("SSS1A", "MERALCO", "JUAN", None, "REF-1"), ("X1", "WATER", "MARIA", "DOUBLE PAYMENT", None)]
+
+    def dump():
+        with sqlite3.connect(db) as conn:
+            return [conn.execute(f"SELECT * FROM {t} ORDER BY id").fetchall() for t in ("customer_accounts", "user_accounts", "bill_records")]
+
+    before = dump()
+    command.downgrade(_config(url), "0005_biller_channel_fees")
+    command.upgrade(_config(url), "0006_startup_data_steps")  # again: nothing left to change
+    assert dump() == before
+
+
+def test_text_is_uppercased_when_saved(shop):
+    """Every way of saving keeps names, accounts, notes and references uppercase and trimmed (not only the forms)."""
+    from datetime import datetime
+
+    with Session(shop.engine) as session:
+        session.add(BillRecord(txn_datetime=datetime(2026, 12, 1, 9), txn_date=date(2026, 12, 1), account=" sss1a ",
+                               biller="meralco", customer_name="juan dela cruz", cp_number="09170000001", bill_amt=100,
+                               total=100, notes="double payment via gcash", reference="ref-x"))
+        session.commit()
+        record = session.exec(select(BillRecord)).one()
+        assert (record.account, record.biller, record.customer_name, record.notes, record.reference) == (
+            "SSS1A", "MERALCO", "JUAN DELA CRUZ", "DOUBLE PAYMENT VIA GCASH", "REF-X")
+        record.notes = "paid twice "
+        session.add(record)
+        session.commit()
+    with sqlite3.connect(shop.engine.url.database) as conn:
+        assert conn.execute("SELECT notes FROM bill_records").fetchone() == ("PAID TWICE",)
