@@ -19,7 +19,7 @@ switch ($Command) {
         }
         Use-Venv
         python -m pip install --upgrade pip
-        pip install -r requirements.txt
+        pip install --require-hashes -r requirements.txt
         Write-Host "Setup complete."
     }
     "run" {

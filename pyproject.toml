@@ -1,0 +1,13 @@
+# Settings for the checks (the app's dependencies are in requirements.in / requirements.txt).
+
+[tool.ruff]
+target-version = "py314"
+line-length = 130
+extend-exclude = ["venv", ".venv", "app/migrations/versions"]
+
+[tool.ruff.lint]
+# Start with the rules that find real mistakes (syntax errors, undefined or unused names, wrong comparisons);
+# style rules are added a few at a time, fixing the code as they go in.
+select = ["E4", "E7", "E9", "F"]
+# E741 (a variable named l): a naming style, not a mistake.
+ignore = ["E741"]

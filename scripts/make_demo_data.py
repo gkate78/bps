@@ -160,9 +160,6 @@ async def build(target: Path, days: int, rng: random.Random) -> dict:
     from app.auth import hash_pin
     from app.models import BillerRule, BillRecord, BusinessProfile, Customer, UserAccount
     from pos import database as pos_db
-    from pos.controllers import sale_controller as sales
-    from pos.models import PosNetwork, PosSale, PosService, PosWallet, PosWalletTxn
-    from pos.schemas import SaleIn, SaleLineIn, WalletTxnIn
 
     await app_db.init_db()
     await pos_db.init_db()
@@ -262,7 +259,7 @@ async def build_register(db, today: date, customers: list, rules: dict, admin, a
     from pos.controllers import sale_controller as sales
     from pos.controllers import stock_controller as stock
     from pos.controllers.settings_controller import get_settings
-    from pos.models import PosMaterial, PosNetwork, PosSale, PosService, PosServiceItem, PosWallet, PosWalletTxn
+    from pos.models import PosMaterial, PosNetwork, PosService, PosServiceItem, PosWallet, PosWalletTxn
     from pos.models.sale import PosSaleBill
     from pos.models.stock import PosStockMove
     from pos.models.tarp_job import PosTarpJob

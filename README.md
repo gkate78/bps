@@ -62,13 +62,21 @@ The print shop's cash register runs inside BPS on the shop computer (on when `PO
 - Cash is collected to the whole peso: under 50 centavos rounds down, 50 and up rounds up (₱1,025.45 → ₱1,025, so ₱1,100 gets ₱75 change; ₱1,025.50 → ₱1,026, ₱74 change). Bills paid in cash, shop sales and job order payments; End of day expects the rounded amounts. GCash/Maya/bank are not rounded, and totals stay exact (DEC-051). A sale or bills checkout with several items is rounded once on its whole total, not item by item (₱1,938.46 + ₱843.16 = ₱2,781.62 → ₱2,782, so ₱3,000 gets ₱218 change); End of day shows that rounding as its own line (DEC-090).
 
 ## Local Development
-Requires Python 3.12+ (tested on 3.12 and 3.14). `sqlmodel` is pinned to 0.0.44: later versions reject the timezone-naive datetimes the app stores.
+Runs on Python 3.14 (`.python-version`; the Docker image and CI use the same). Every package is locked to an exact version and hash in `requirements.txt` (tools for tests and checks: `requirements-dev.txt`), so each install gets the same code. `sqlmodel` is pinned to 0.0.44: later versions reject the timezone-naive datetimes the app stores.
+
+To add or upgrade a package, edit `requirements.in` (or `requirements-dev.in`) and lock again:
+```bash
+uv pip compile requirements.in --generate-hashes --python-version 3.14 -o requirements.txt
+uv pip compile requirements-dev.in --generate-hashes --python-version 3.14 -o requirements-dev.txt
+venv/bin/pip install --require-hashes -r requirements-dev.txt
+```
+CI fails when a `.in` file was changed without locking.
 
 ### Run (Linux/macOS)
 ```bash
-python3 -m venv venv
+python3.14 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 POS_ENABLED=1 uvicorn main:app --reload --port 8001
 ```
 
@@ -125,9 +133,12 @@ Run from the project root with `venv/bin/python`. Data-changing scripts are dry 
 
 ### Tests
 ```bash
-venv/bin/pip install -r requirements-dev.txt
+venv/bin/pip install --require-hashes -r requirements-dev.txt
 venv/bin/python -m pytest -q
+venv/bin/ruff check .        # lint: real mistakes only for now (pyproject.toml)
+scripts/smoke_test.sh        # starts the app on an empty data folder and checks it comes up
 ```
+**CI** (`.github/workflows/ci.yml`) runs all of these on every push to `main` or a `feature/` branch and on pull requests, with the locked packages, and checks the locks match the `.in` files and that the Docker image builds. It uses only made-up data.
 Each test runs the app against its own temporary database (`tests/conftest.py`); they currently cover the shop register and End of day.
 
 ### Database changes (Alembic)

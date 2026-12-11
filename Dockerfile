@@ -1,9 +1,10 @@
-FROM python:3.12-slim
+# Same Python as .python-version; every package at the exact version and hash in requirements.txt.
+FROM python:3.14-slim
 
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 
 COPY . .
 

@@ -1,0 +1,7 @@
+# Tools for tests and checks, on top of the app's locked versions. Exact versions with hashes: requirements-dev.txt
+#   uv pip compile requirements-dev.in --generate-hashes --python-version 3.14 -o requirements-dev.txt
+-r requirements.in
+-c requirements.txt
+pytest
+httpx
+ruff

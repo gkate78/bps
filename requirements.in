@@ -1,0 +1,11 @@
+# What the app needs directly. The exact versions of everything (with hashes) are in requirements.txt:
+#   uv pip compile requirements.in --generate-hashes --python-version 3.14 -o requirements.txt
+fastapi==0.111.0
+uvicorn[standard]==0.30.1
+sqlmodel==0.0.44
+sqlalchemy==2.0.44
+alembic==1.14.0
+aiosqlite==0.20.0
+jinja2==3.1.4
+python-multipart==0.0.9
+itsdangerous==2.2.0

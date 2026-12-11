@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from pos.auth_adapter import User, display_name, get_current_user, page_admin, page_user, pin_matches
+from pos.auth_adapter import User, get_current_user, page_admin, page_user, pin_matches
 from app.auth import is_business_owner
 from app import rights
 from app.controllers.bill_controller import double_payment_reminders, get_distinct_billers, open_statement, statement_left

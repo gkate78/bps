@@ -16,7 +16,7 @@ mkdir -p "$DATA_DIR"
 cd "$PROJECT_DIR"
 
 if [[ ! -x "$PYTHON" ]]; then
-    echo "venv not found. Run: python3 -m venv venv && venv/bin/pip install -r requirements.txt" >&2
+    echo "venv not found. Run: python3.14 -m venv venv && venv/bin/pip install --require-hashes -r requirements.txt" >&2
     exit 1
 fi
 

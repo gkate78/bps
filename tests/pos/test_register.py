@@ -225,7 +225,7 @@ def test_cash_in_and_cash_out(shop):
     )
     assert r.status_code == 400
 
-    receipt = client.get(f"/pos/receipt/wallet/3").text
+    receipt = client.get("/pos/receipt/wallet/3").text
     assert "FEE PAID IN CASH" in receipt and "1,500.00" in receipt
 
     s = client.get("/pos/summary").text
