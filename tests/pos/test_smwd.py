@@ -1,5 +1,6 @@
 """SMWD payment references: parse the Billing Inquiry page, match pending water bills, apply. No network."""
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
+from app import clock
 
 import pytest
 from sqlmodel import Session, select
@@ -7,7 +8,7 @@ from sqlmodel import Session, select
 from app.controllers import smwd_controller as smwd
 from app.models import BillRecord
 
-TODAY = date.today()
+TODAY = clock.today()
 
 PAGE = """<table><tr><td>Bill No.</td><td>2611BAL000001</td></tr>
 <tr><td>Total Amount Due</td><td>1,075.10</td></tr><tr><td>Penalty (10%)</td><td>104.90</td></tr>
@@ -41,10 +42,10 @@ def fake_site(monkeypatch):
     paid = (TODAY - timedelta(days=1)).isoformat()
     statements = {
         "20140722010": smwd.parse_statement(PAGE.format(paid=paid)),  # 1,075.10 + penalty = 1,180.00
-        "20181134651": smwd.Statement("B", 335.5, 32.4, "E8E0A4A2F0A2", 335.5, datetime.now()),
+        "20181134651": smwd.Statement("B", 335.5, 32.4, "E8E0A4A2F0A2", 335.5, clock.now()),
         "20000000001": smwd.Statement("B", 500, 0, None, None, None),  # nothing paid yet
-        "20000000002": smwd.Statement("B", 500, 0, "OLD123", 500, datetime.now() - timedelta(days=40)),
-        "20000000003": smwd.Statement("B", 500, 0, "R999", 480, datetime.now()),
+        "20000000002": smwd.Statement("B", 500, 0, "OLD123", 500, clock.now() - timedelta(days=40)),
+        "20000000003": smwd.Statement("B", 500, 0, "R999", 480, clock.now()),
     }
     calls = []
 

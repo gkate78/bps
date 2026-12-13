@@ -1,4 +1,5 @@
 from datetime import date
+from app import clock
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
@@ -19,9 +20,9 @@ router = APIRouter(prefix="/pos")
 
 def _day(value: Optional[str]) -> date:
     try:
-        return date.fromisoformat(value) if value else date.today()
+        return date.fromisoformat(value) if value else clock.today()
     except ValueError:
-        return date.today()
+        return clock.today()
 
 
 @router.get("/eod", response_class=HTMLResponse, include_in_schema=False)
@@ -31,7 +32,7 @@ async def eod_page(
     if not await rights.rights_for(db, user) >= {"eod"}:
         return RedirectResponse(url="/pos", status_code=303)  # End of day is for the encoder with the cash drawer
     # Encoders do today's closing count only; admins can open any day.
-    report = await eod.eod_report(db, _day(day) if user.role == "admin" else date.today())
+    report = await eod.eod_report(db, _day(day) if user.role == "admin" else clock.today())
     users = {}
     for m in report.movements:
         if m.user_id not in users:
@@ -47,7 +48,7 @@ async def eod_page(
             "movement_users": users,
             "movement_kinds": eod.MOVEMENT_KINDS,
             "wallets": await list_wallets(db, active_only=True),
-            "is_today": report.day == date.today(),
+            "is_today": report.day == clock.today(),
         },
     )
 
@@ -62,7 +63,7 @@ async def save_eod(
 ):
     await rights.require(db, user, {"eod"})
     is_admin = user.role == "admin"
-    if not is_admin and _day(day) != date.today():
+    if not is_admin and _day(day) != clock.today():
         raise HTTPException(status_code=403, detail="Only an admin can change another day's count")
     try:
         report = await eod.save_close(db, _day(day), await request.json(), user, counts_only=not is_admin)
@@ -79,7 +80,7 @@ async def add_movement(
     day: str, request: Request, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     await rights.require(db, user, {"eod"})
-    if user.role != "admin" and _day(day) != date.today():
+    if user.role != "admin" and _day(day) != clock.today():
         raise HTTPException(status_code=403, detail="Only an admin can change another day's count")
     try:
         movement = await eod.add_movement(db, _day(day), await request.json(), user)

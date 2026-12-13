@@ -28,6 +28,8 @@ class BusinessProfile(SQLModel, table=True):
     receipt_show_business_email: bool = Field(default=False, nullable=False)
     receipt_show_business_tin: bool = Field(default=False, nullable=False)
     receipt_show_footer: bool = Field(default=True, nullable=False)
+    # How many copies of each bill's receipt print (1 to 3), from the Bills side or with a sale (BPS-323).
+    receipt_copies: int = Field(default=2, nullable=False)
 
-    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
+    created_at: datetime = Field(default_factory=clock.now, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.now, nullable=False)

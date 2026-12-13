@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from app import clock
 from typing import Optional
 import os
 
@@ -223,7 +224,7 @@ async def _link_customer_accounts_to_user(db: AsyncSession, user: UserAccount) -
     ).scalars().all()
     if not rows:
         return 0
-    now = datetime.utcnow()
+    now = clock.now()
     for row in rows:
         row.user_id = user.id
         row.updated_at = now
@@ -335,7 +336,7 @@ async def signup_verify_submit(
     if not pending_signup:
         return RedirectResponse(url="/auth/signup", status_code=303)
 
-    now = datetime.utcnow()
+    now = clock.now()
     expires_raw = pending_signup.get("otp_expires_at")
     if not expires_raw:
         request.session.pop("pending_signup", None)
@@ -475,7 +476,7 @@ async def pin_reset_request_submit(
     user.otp_code_hash = _pack_otp_hash(otp_hash, otp_salt)
     user.otp_expires_at = dispatch.expires_at
     user.otp_attempts = 0
-    user.updated_at = datetime.utcnow()
+    user.updated_at = clock.now()
     db.add(user)
     await db.commit()
 
@@ -514,11 +515,11 @@ async def pin_reset_verify_submit(
         request.session.pop("pending_pin_reset_phone", None)
         return _render_pin_reset_request(request, error="Reset session expired. Please try again.")
 
-    if not user.otp_expires_at or datetime.utcnow() > user.otp_expires_at:
+    if not user.otp_expires_at or clock.now() > user.otp_expires_at:
         user.otp_code_hash = None
         user.otp_expires_at = None
         user.otp_attempts = 0
-        user.updated_at = datetime.utcnow()
+        user.updated_at = clock.now()
         db.add(user)
         await db.commit()
         request.session.pop("pending_pin_reset_phone", None)
@@ -549,7 +550,7 @@ async def pin_reset_verify_submit(
     otp_service = get_otp_service()
     if not otp_service.verify_code(otp_value, otp_hash, otp_salt):
         user.otp_attempts = int(user.otp_attempts or 0) + 1
-        user.updated_at = datetime.utcnow()
+        user.updated_at = clock.now()
         db.add(user)
         await db.commit()
         await _log_auth_event(
@@ -564,7 +565,7 @@ async def pin_reset_verify_submit(
             user.otp_code_hash = None
             user.otp_expires_at = None
             user.otp_attempts = 0
-            user.updated_at = datetime.utcnow()
+            user.updated_at = clock.now()
             db.add(user)
             await db.commit()
             request.session.pop("pending_pin_reset_phone", None)
@@ -599,7 +600,7 @@ async def pin_reset_verify_submit(
     user.otp_code_hash = None
     user.otp_expires_at = None
     user.otp_attempts = 0
-    user.updated_at = datetime.utcnow()
+    user.updated_at = clock.now()
     db.add(user)
     await db.commit()
     await _log_auth_event(
@@ -638,7 +639,7 @@ async def pin_reset_resend_otp(
     user.otp_code_hash = _pack_otp_hash(otp_hash, otp_salt)
     user.otp_expires_at = dispatch.expires_at
     user.otp_attempts = 0
-    user.updated_at = datetime.utcnow()
+    user.updated_at = clock.now()
     db.add(user)
     await db.commit()
 
@@ -839,7 +840,7 @@ async def signin_submit(
     db: AsyncSession = Depends(get_db),
 ):
     normalized_phone = normalize_phone(phone)
-    now = datetime.utcnow()
+    now = clock.now()
     result = await db.execute(select(UserAccount).where(UserAccount.phone == normalized_phone))
     user = result.scalar_one_or_none()
 

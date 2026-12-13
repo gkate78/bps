@@ -1,5 +1,5 @@
 """Encoders can do loads, cash-ins, cash-outs and bills only once the admin turns each on for them."""
-from datetime import date
+from app import clock
 
 from tests.conftest import ADMIN_PHONE, ADMIN_PIN, ENCODER_PHONE, ENCODER_PIN
 from tests.pos.test_register import ids
@@ -8,7 +8,7 @@ LOAD = {"kind": "load", "network_id": 1, "wallet_id": 1, "mobile_no": "090000000
 SERVICE = {"kind": "service", "service_id": 1, "qty": 1, "unit_price": "5"}
 CASH_IN = {"kind": "cash_in", "wallet_id": 1, "amount": "500", "customer_mobile": "09000000002", "reference": "r1"}
 BILL = {"biller": "MERALCO", "account": "1234567890", "customer_name": "SAMPLE", "bill_amt": "1000",
-        "due_date": date.today().isoformat()}
+        "due_date": clock.today().isoformat()}
 
 
 def test_a_new_encoder_does_shop_sales_only(shop):
@@ -58,7 +58,7 @@ def test_end_of_day_is_for_one_encoder_at_a_time(shop):
     ana = shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ANA")
     ben = shop.add_user("09170000003", ENCODER_PIN, "encoder", "BEN")
     c = shop.client
-    today = date.today().isoformat()
+    today = clock.today().isoformat()
 
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
     assert c.get("/pos/eod", follow_redirects=False).headers["location"] == "/pos"

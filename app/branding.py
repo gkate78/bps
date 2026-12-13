@@ -4,6 +4,7 @@ It's kept in memory: loaded at startup and refreshed when the business profile i
 """
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
+from app import clock
 
 _name = ""
 
@@ -31,5 +32,6 @@ def install(templates) -> None:
     from app.rights import has_right
 
     templates.env.globals["shop_name"] = shop_name
+    templates.env.globals["shop_timezone"] = clock.SHOP_TIMEZONE.key  # pages read dates on the shop's clock (BPS-292)
     templates.env.globals.setdefault("has_right", has_right)
     templates.env.globals.setdefault("pos_enabled", False)

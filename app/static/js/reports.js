@@ -28,7 +28,7 @@
 
     const today = new Date();
     if (refDateEl) {
-        refDateEl.value = today.toISOString().slice(0, 10);
+        refDateEl.value = shopToday();  // was the UTC date: yesterday before 8 a.m. (BPS-292)
     }
 
     function renderTotals(totals) {

@@ -51,5 +51,5 @@ class BillRecord(SQLModel, table=True):
     # fixed at that time so a later change to a fee or rule doesn't rewrite past days (app/payouts.py).
     biller_payout: Optional[float] = Field(default=None, sa_column=money_column("biller_payout", nullable=True, default=None))
 
-    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
+    created_at: datetime = Field(default_factory=clock.now, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.now, nullable=False)

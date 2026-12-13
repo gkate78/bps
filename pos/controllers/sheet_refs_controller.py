@@ -8,7 +8,7 @@ typed beside them: the owner types the payment reference and channel (e.g. from 
 chosen ones on the bills that are still pending. The rows are then marked DONE in the sheet.
 """
 import asyncio
-from datetime import date, datetime
+from app import clock
 from typing import Optional
 
 from sqlalchemy import func
@@ -170,7 +170,7 @@ async def apply(db: AsyncSession, items: list[dict], default_channel: str, done_
     bills = await _bills_by_reference(db, sorted({clean(i["bps_reference"]).upper() for i in items}))
     others = await _other_channels(db)
     applied, skipped, marks = [], 0, []
-    today = date.today().strftime("%m/%d/%Y")
+    today = clock.today().strftime("%m/%d/%Y")
     for item in items:
         bill = bills.get(clean(item["bps_reference"]).upper())
         reference = clean(item["payment_reference"])
@@ -187,7 +187,7 @@ async def apply(db: AsyncSession, items: list[dict], default_channel: str, done_
         bill.payment_reference = reference
         bill.payment_channel = channel or default_channel
         _stamp_settled(bill, had_payment_reference=False)
-        bill.updated_at = datetime.utcnow()
+        bill.updated_at = clock.now()
         db.add(bill)
         await log(bill, reference, bill.payment_channel)
         applied.append(bill.reference)

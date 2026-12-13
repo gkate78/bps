@@ -35,8 +35,8 @@ class BillerRule(SQLModel, table=True):
     # Kind of bill for reports (ELECTRICITY, WATER, INTERNET, ...); see app/biller_categories.py.
     category: str = Field(default="", max_length=30, nullable=False)
     is_active: bool = Field(default=True, nullable=False, index=True)
-    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
+    created_at: datetime = Field(default_factory=clock.now, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.now, nullable=False)
 
     @property
     def channel_fees(self) -> dict[str, float]:

@@ -9,3 +9,5 @@ aiosqlite==0.20.0
 jinja2==3.1.4
 python-multipart==0.0.9
 itsdangerous==2.2.0
+# Time zone data for zoneinfo where the system has none (slim Docker images, Windows): the shop clock (BPS-292).
+tzdata==2026.6

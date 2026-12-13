@@ -20,8 +20,8 @@ class PaymentChannel(SQLModel, table=True):
     # Funds on hand (e.g. the card's available credit) as of balance_since; payments after it lower it.
     starting_balance: Optional[float] = Field(default=None, sa_column=money_column("starting_balance", nullable=True, default=None))
     balance_since: Optional[datetime] = Field(default=None)
-    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
+    created_at: datetime = Field(default_factory=clock.now, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.now, nullable=False)
 
 
 class PaymentChannelEntry(SQLModel, table=True):

@@ -21,6 +21,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from app import clock
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -425,7 +426,7 @@ async def save_close(db: AsyncSession, day: date, form: dict, user: User, counts
     report = await eod_report(db, day)
     close.expected_cash_cents = report.expected_cash_cents
     close.closed_by_user_id = user.id
-    close.closed_at = datetime.now()
+    close.closed_at = clock.now()
     for w in report.wallets:
         row = (
             await db.execute(select(PosDayWallet).where(PosDayWallet.day == day, PosDayWallet.wallet_id == w.wallet.id))
@@ -488,7 +489,7 @@ async def remove_movement(db: AsyncSession, movement_id: int, user: User) -> Non
 
 async def add_handover(db: AsyncSession, day: date, form: dict, user: User) -> PosDrawerHandover:
     """The outgoing cashier closes their shift with a count; the reliever starts from it."""
-    if day != date.today():
+    if day != clock.today():
         raise PosError("A handover can only be recorded for today")
     try:
         counted = to_cents_optional(form.get("counted_cash"), field="Counted cash")

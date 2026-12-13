@@ -6,6 +6,7 @@ reference, customer list, audit log and SMS); the register keeps no copy of it. 
 counts bills from `bill_records`, so nothing else changes there.
 """
 from datetime import date, datetime
+from app import clock
 from typing import Optional
 
 from fastapi import HTTPException
@@ -259,7 +260,7 @@ async def checkout(db: AsyncSession, data: BillsCheckoutIn, user: User) -> dict:
         split = await split_payment(db, data.split_wallet_id, data.split_amount, data.split_reference)
 
     prepared = await prepare_bills(
-        db, data.bills, method=method, reference=reference, personal=data.personal, user=user, now=datetime.now()
+        db, data.bills, method=method, reference=reference, personal=data.personal, user=user, now=clock.now()
     )
     totals = [total for _, _, total in prepared]
     rounding = 0

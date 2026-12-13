@@ -1,6 +1,7 @@
 """Money in whole centavos, payouts fixed when paid, and versioned migrations (BPS-288 to BPS-290)."""
 import sqlite3
 from datetime import date
+from app import clock
 
 from sqlmodel import Session, select
 
@@ -48,7 +49,7 @@ def test_payout_is_fixed_when_paid(shop):
     client.post("/admin/settings/payment-channels", data={"code": CARD, "name": "Shop card", "fee": "40", "is_active": "1"})
     page = client.get("/pos/eod").text
     assert "1,224.00" in page  # 1,012 + 212, not 1,040 + 240
-    client.post("/admin/channel-balances/CC_SHOP/starting", data={"amount": "5000", "as_of": date.today().isoformat()})
+    client.post("/admin/channel-balances/CC_SHOP/starting", data={"amount": "5000", "as_of": clock.today().isoformat()})
     assert "3,776.00" in client.get("/admin/channel-balances").text
 
     # Unpaid again (reference removed): no payout.

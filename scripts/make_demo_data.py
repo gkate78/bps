@@ -156,6 +156,7 @@ async def build(target: Path, days: int, rng: random.Random) -> dict:
     sys.path.insert(0, str(PROJECT_DIR))
     from sqlmodel import select
 
+    from app import clock
     from app import database as app_db
     from app.auth import hash_pin
     from app.models import BillerRule, BillRecord, BusinessProfile, Customer, UserAccount
@@ -204,7 +205,7 @@ async def build(target: Path, days: int, rng: random.Random) -> dict:
                 "day": rng.randint(1, 28),
             })
 
-        today = date.today()
+        today = clock.today()
         hours, hour_w = list(HOUR_WEIGHTS), list(HOUR_WEIGHTS.values())
         bills = 0
         latest = {}
@@ -481,8 +482,11 @@ MESSY_ROWS = [
 
 
 def write_messy_csv(target: Path) -> Path:
+    sys.path.insert(0, str(PROJECT_DIR))
+    from app import clock
+
     path = target / "demo-import-messy.csv"
-    d = date.today() - timedelta(days=1)
+    d = clock.today() - timedelta(days=1)
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["DATE", "ACCOUNT", "BILLER", "NAME", "NUMBER", "AMT", "LATE_CHARGE", "CHARGE", "TOTAL", "CASH", "CHANGE", "NOTES"])

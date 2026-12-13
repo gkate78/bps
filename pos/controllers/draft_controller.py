@@ -1,6 +1,6 @@
 """Unsaved register work kept on the server (see PosDraft): one copy per cashier and kind."""
 import json
-from datetime import datetime
+from app import clock
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import delete, select
@@ -34,7 +34,7 @@ async def keep(db: AsyncSession, data: ParkIn, user: User) -> None:
     row.summary = _clip(data.summary, 300)
     row.total_cents = max(int(data.total_cents or 0), 0)
     row.data_json = payload
-    row.updated_at = datetime.now()
+    row.updated_at = clock.now()
     await db.commit()
 
 

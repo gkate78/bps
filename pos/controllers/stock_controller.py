@@ -6,6 +6,7 @@ Stock can go below zero (sold before a restock was recorded); the next count cor
 """
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from app import clock
 from typing import Optional
 
 from sqlalchemy import func
@@ -199,11 +200,11 @@ async def restock(db: AsyncSession, material_id: int, qty, total_cost, supplier:
     on_hand = max(material.stock_qty, 0)
     if cost_cents:
         material.avg_cost = round((on_hand * material.avg_cost + cost_cents / 100) / (on_hand + qty), 4)
-    material.counted_at = material.counted_at or datetime.now()
+    material.counted_at = material.counted_at or clock.now()
     move = _move(db, material, "restock", qty, cost_cents=cost_cents, supplier=_clean(supplier, 80) or None,
                  note=_clean(note, 160) or None, user_id=user_id)
     if when:
-        move.created_at = datetime.combine(when, datetime.now().time())
+        move.created_at = datetime.combine(when, clock.now().time())
     add_audit(db, "material", material.id, "restock", user_id, {"qty": qty, "cost_cents": cost_cents, "supplier": move.supplier})
     await db.commit()
     return move
@@ -214,7 +215,7 @@ async def count(db: AsyncSession, material_id: int, counted, note: str, user_id:
     material = await get_material(db, material_id)
     counted = _qty(counted, "Count", allow_zero=True)
     diff = _round(counted - material.stock_qty)
-    material.counted_at = datetime.now()
+    material.counted_at = clock.now()
     move = _move(db, material, "count", diff, cost_cents=int(round(diff * material.avg_cost * 100)),
                  note=_clean(note, 160) or None, user_id=user_id)
     add_audit(db, "material", material.id, "count", user_id, {"counted": counted, "difference": diff})

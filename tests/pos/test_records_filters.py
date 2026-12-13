@@ -1,13 +1,14 @@
 """Bills records (admin) Data Controls: due date range and pending/processed status."""
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
+from app import clock
 
 from app.models import BillRecord
 
-TODAY = date.today()
+TODAY = clock.today()
 
 
 def add(shop, ref, due, paid_ref=None):
-    shop.add(BillRecord(txn_datetime=datetime.now(), txn_date=TODAY, account=ref[-4:], biller="MERALCO", customer_name="X",
+    shop.add(BillRecord(txn_datetime=clock.now(), txn_date=TODAY, account=ref[-4:], biller="MERALCO", customer_name="X",
                         cp_number="", bill_amt=100, total=115, cash=115, due_date=due, reference=ref,
                         payment_reference=paid_ref))
 

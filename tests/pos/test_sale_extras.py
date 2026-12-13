@@ -2,7 +2,8 @@
 A shop sale can carry what the customer pays (or gets) together with it: GCash/Maya cash-ins and
 cash-outs and bills. One total, one payment, one receipt; each is still saved in its own records.
 """
-from datetime import date, timedelta
+from datetime import timedelta
+from app import clock
 
 from sqlmodel import Session, select
 
@@ -11,7 +12,7 @@ from pos.models import PosSale, PosWalletTxn
 from tests.conftest import ADMIN_PIN
 
 ID_PICTURE, GCASH, MAYA = 4, 1, 2
-DUE = (date.today() + timedelta(days=5)).isoformat()
+DUE = (clock.today() + timedelta(days=5)).isoformat()
 
 
 def cash_in(amount="2500", reference="GC 123", mobile="09181112222", wallet=GCASH) -> dict:
@@ -232,21 +233,20 @@ def test_part_cash_part_gcash(shop):
     # The drawer gets only the cash part; GCash gets the rest.
     from pos.controllers import sale_controller as sales
     import asyncio
-    from datetime import date as day
     from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
     from pos.controllers.settings_controller import list_wallets
 
     async def summary():
         engine = create_async_engine(str(shop.engine.url).replace("sqlite://", "sqlite+aiosqlite://"))
         async with AsyncSession(engine) as db:
-            out = await sales.day_summary(db, day.today(), day.today())
-            return await sales.add_bills(db, out, day.today(), day.today(), await list_wallets(db, active_only=True))
+            out = await sales.day_summary(db, clock.today(), clock.today())
+            return await sales.add_bills(db, out, clock.today(), clock.today(), await list_wallets(db, active_only=True))
 
     s = asyncio.run(summary())
     assert s.drawer_cents == 62_500 and s.wallet_deltas["GCASH"] == 50_000
 
     # End of day expects ₱625 in the drawer (₱110 + ₱1,015 − ₱500 sent by GCash).
-    r = client.post(f"/pos/api/eod/{day.today().isoformat()}", json={"opening_cash": "0", "counted_cash": "625",
+    r = client.post(f"/pos/api/eod/{clock.today().isoformat()}", json={"opening_cash": "0", "counted_cash": "625",
                                                                      "wallets": [{"wallet_id": GCASH, "opening": "0"}]})
     assert r.json() == {"expected_cash_cents": 62_500, "difference_cents": 0}
     assert "₱500.00" in client.get("/pos/eod").text

@@ -1,6 +1,7 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from app import clock
 from typing import Optional
 
 from sqlalchemy import func
@@ -364,7 +365,7 @@ async def create_sale(db: AsyncSession, data: SaleIn, user: User) -> PosSale:
 
     prepared_bills = (
         await prepare_bills(db, bill_lines, method=bill_method, reference=bill_reference, personal=data.personal,
-                            user=user, now=datetime.now())
+                            user=user, now=clock.now())
         if bill_lines else []
     )
     bill_totals = [total for *_, total in prepared_bills]
@@ -741,7 +742,7 @@ async def collect_balance(db: AsyncSession, sale_id: int, data: BalancePaymentIn
     sale.amount_paid_cents += amount
     if sale.balance_cents == 0:
         sale.job_status = "completed"
-        sale.completed_at = datetime.now()
+        sale.completed_at = clock.now()
     db.add(sale)
     await db.flush()
     payment.payment_no = f"P-{payment.id:06d}"
@@ -797,7 +798,7 @@ async def void_record(db: AsyncSession, record, entity: str, reason: str, admin:
     reason = " ".join(reason.split())
     if len(reason) < 3:
         raise PosError("Please give a reason for the void")
-    now = datetime.now()
+    now = clock.now()
 
     def mark(item) -> None:
         item.status = "voided"

@@ -1,12 +1,13 @@
 """Bills at the register: several bills, any billers, one payment; each saved to bill_records."""
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
+from app import clock
 
 from sqlmodel import Session, select
 
 from app.models import BillerRule, BillRecord
 from tests.conftest import ALL_RIGHTS, ENCODER_PHONE, ENCODER_PIN
 
-TODAY = date.today()
+TODAY = clock.today()
 DUE = (TODAY + timedelta(days=5)).isoformat()
 GCASH = 1
 
@@ -176,7 +177,7 @@ def test_same_account_and_amount_once_a_month(shop):
     if TODAY != first_of_month:
         shop.add(BillRecord(txn_datetime=datetime.combine(first_of_month, datetime.min.time()), **earlier))
     else:  # the 1st: put the earlier bill today
-        shop.add(BillRecord(txn_datetime=datetime.now(), **earlier))
+        shop.add(BillRecord(txn_datetime=clock.now(), **earlier))
     # Last month's bill of the same amount doesn't count.
     shop.add(BillRecord(txn_datetime=datetime.combine(last_month, datetime.min.time()), **{**earlier, "txn_date": last_month,
                                                                                          "account": "5555555555", "reference": "REF-OLD"}))
@@ -219,7 +220,7 @@ def test_bills_in_the_register_summary(shop):
     # The MERALCO cash bill is paid to the biller in cash today: ₱1,000.45 leaves the drawer.
     with Session(shop.engine) as session:
         meralco = session.exec(select(BillRecord).where(BillRecord.account == "1234567890")).one()
-        meralco.settled_at, meralco.payment_channel = datetime.now(), "CASH"
+        meralco.settled_at, meralco.payment_channel = clock.now(), "CASH"
         session.add(meralco)
         session.commit()
 
@@ -280,7 +281,7 @@ def test_bills_tab_part_cash_part_gcash(shop):
     assert client.get("/pos/api/wallet-txns/claimed?reference=gc800").json()["claimed"]
 
     # End of day expects only the cash part in the drawer: ₱1,530 − ₱1,000 sent by GCash.
-    today = date.today().isoformat()
+    today = clock.today().isoformat()
     r = client.post(f"/pos/api/eod/{today}", json={"opening_cash": "0", "counted_cash": "530",
                                                    "wallets": [{"wallet_id": gcash, "opening": "0"}]})
     assert r.json() == {"expected_cash_cents": 53_000, "difference_cents": 0}
@@ -303,7 +304,7 @@ def test_cash_is_rounded_on_the_whole_total(shop):
     assert sum(round(b.cash * 100) for b in saved(shop)) == 300_000  # the bills add up to what was handed over
 
     # End of day expects ₱2,782 in the drawer.
-    today = date.today().isoformat()
+    today = clock.today().isoformat()
     r = client.post(f"/pos/api/eod/{today}", json={"opening_cash": "0", "counted_cash": "2782", "wallets": []})
     assert r.json() == {"expected_cash_cents": 278_200, "difference_cents": 0}
 
@@ -323,7 +324,7 @@ def test_rounding_down_on_the_total_with_exact_cash(shop):
     r = client.post("/pos/api/bills", json={"bills": two, "cash": "2001"})
     assert r.status_code == 200, r.text
     assert (r.json()["due_cents"], r.json()["change_cents"]) == (200_100, 0)
-    today = date.today().isoformat()
+    today = clock.today().isoformat()
     r = client.post(f"/pos/api/eod/{today}", json={"opening_cash": "0", "counted_cash": "2001", "wallets": []})
     assert r.json() == {"expected_cash_cents": 200_100, "difference_cents": 0}
 
@@ -335,3 +336,36 @@ def test_encoders_start_at_the_register(shop):
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
     r = shop.client.get("/dashboard", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/pos"
+
+
+def test_copies_of_each_bills_receipt_are_set_in_settings(shop):
+    """2 copies until changed; 1 saves paper. Applies to the Bills receipt and to bills printed with a sale (BPS-323)."""
+    rules(shop)
+    client = shop.client
+    r = client.post("/pos/api/bills", json={"bills": [bill(), bill(account="0012345678", biller="PLDT")], "cash": "3000"})
+    ids = ",".join(str(b.id) for b in saved(shop))
+    with_shop_item = client.post("/pos/api/sales", json={
+        "lines": [{"kind": "service", "service_id": 1, "qty": 1, "unit_price": "100"},
+                  {"kind": "bill", "bill": bill(account="0099999999", biller="PLDT", amount="500")}],
+        "cash": "1000",
+    })
+    assert with_shop_item.status_code == 200, with_shop_item.text
+
+    def receipts(url):
+        return client.get(url).text.count('<div class="receipt">')
+
+    assert receipts(f"/api/receipts/bills?ids={ids}") == 4
+    assert receipts(f"/pos/receipt/sale/{r.json()['sale_id']}") == 4
+    assert receipts(f"/pos/receipt/sale/{with_shop_item.json()['id']}") == 3  # the sale's receipt, then the bill's 2
+
+    business = {"business_name": "SAMPLE SHOP", "business_address": "SAMPLE ADDRESS"}
+    assert 'name="receipt_copies"' in client.get("/admin/settings").text
+    assert client.post("/admin/settings/business", data={**business, "receipt_copies": "1"}).status_code == 200
+    assert '<option value="1" selected>' in client.get("/admin/settings").text
+    assert receipts(f"/api/receipts/bills?ids={ids}") == 2
+    assert receipts(f"/pos/receipt/sale/{r.json()['sale_id']}") == 2
+    assert receipts(f"/pos/receipt/sale/{with_shop_item.json()['id']}") == 2
+    assert receipts(f"/api/receipts/bills?ids={ids}&copies=2") == 4  # a reprint can still ask for more
+
+    assert "Receipt copies must be 1 to 3" in client.post("/admin/settings/business", data={**business, "receipt_copies": "5"}).text
+    assert receipts(f"/api/receipts/bills?ids={ids}") == 2

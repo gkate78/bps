@@ -145,9 +145,7 @@
     function isOverdue() {
         const due = $("bDue").value;
         if (!due) return false;
-        const now = new Date();
-        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-        return due < today;
+        return due < shopToday();
     }
     function showLateField(q) {
         const ruleCents = q?.rule_late_charge_cents || 0;

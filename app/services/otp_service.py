@@ -4,6 +4,7 @@ import os
 import random
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from app import clock
 from typing import Protocol
 
 
@@ -47,7 +48,7 @@ class LocalOTPService:
         return hmac.compare_digest(computed, code_hash)
 
     def send_otp(self, phone: str, code: str) -> OTPDispatchResult:
-        expires_at = datetime.utcnow() + timedelta(seconds=self.ttl_seconds)
+        expires_at = clock.now() + timedelta(seconds=self.ttl_seconds)
         print(f"[LOCAL_OTP] phone={phone} code={code} expires_at={expires_at.isoformat()}")
         return OTPDispatchResult(
             expires_at=expires_at,

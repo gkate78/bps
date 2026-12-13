@@ -2,7 +2,8 @@
 import sqlite3
 import subprocess
 import sys
-from datetime import date, datetime
+from datetime import date
+from app import clock
 from pathlib import Path
 
 from sqlmodel import Session, select
@@ -45,9 +46,9 @@ def test_insights_total_by_category(shop):
     client.post("/admin/settings/biller-rules", data={"biller": "MERALCO", "service_charge": "15", "category": "ELECTRICITY"})
     client.post("/admin/settings/biller-rules", data={"biller": "STA MARIA WATER", "service_charge": "15", "category": "WATER"})
     client.post("/admin/settings/biller-rules", data={"biller": "PRIME WATER", "service_charge": "25"})
-    today = date.today()
+    today = clock.today()
     for biller, amount in (("MERALCO", 1000), ("STA MARIA WATER", 300), ("PRIME WATER", 200), ("NEW BILLER", 50)):
-        shop.add(BillRecord(txn_datetime=datetime.now(), txn_date=today, account="1234567890", biller=biller,
+        shop.add(BillRecord(txn_datetime=clock.now(), txn_date=today, account="1234567890", biller=biller,
                             customer_name="SAMPLE", cp_number="", bill_amt=amount, charge=15, total=amount + 15,
                             cash=amount + 15, due_date=today, reference=f"REF-{biller[:3]}"))
     r = client.get("/api/admin/insights", params={"from_date": today.isoformat(), "to_date": today.isoformat()})
@@ -145,8 +146,8 @@ def test_a_fixed_phone_on_an_old_bill_replaces_a_short_one_in_the_customer_list(
     from app.controllers.bill_controller import upsert_customer_from_record
     from app.models import Customer
 
-    today = date.today()
-    shop.add(BillRecord(txn_datetime=datetime.now(), txn_date=today, account="1863091489", biller="MERALCO",
+    today = clock.today()
+    shop.add(BillRecord(txn_datetime=clock.now(), txn_date=today, account="1863091489", biller="MERALCO",
                         customer_name="SAMPLE", cp_number="", bill_amt=100, charge=15, total=115, cash=115,
                         due_date=today, reference="REF-NEW"))
     shop.add(Customer(account="1863091489", biller="MERALCO", customer_name="SAMPLE", phone="0953172067"))

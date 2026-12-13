@@ -4,6 +4,7 @@ Staff accounts and records are added with a plain SQLModel session on the same f
 """
 import os
 from datetime import datetime
+from app import clock
 
 os.environ.setdefault("POS_ENABLED", "1")
 
@@ -19,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlmodel import Session, create_engine  # noqa: E402
 
 from app import database as app_database  # noqa: E402
+from app.clock import SHOP_TIMEZONE  # noqa: E402
 from app.auth import hash_pin  # noqa: E402
 from app.models import BusinessProfile, UserAccount  # noqa: E402
 
@@ -28,7 +30,10 @@ CUSTOMER_PHONE, CUSTOMER_PIN = "09170000002", "2468"
 ALL_RIGHTS = "load,cash_in,cash_out,bills,eod"
 
 
-_clock = freeze_time(TEST_CLOCK, tick=True)
+# freezegun takes the time as UTC. The test clock is the shop's time (app/clock.py, BPS-292), so it's turned into
+# UTC first. Tests read the time from app.clock like the app does, never clock.now() or clock.today().
+_shop_time = datetime.fromisoformat(TEST_CLOCK)
+_clock = freeze_time(_shop_time - SHOP_TIMEZONE.utcoffset(_shop_time), tick=True)
 
 
 def _load_app_code() -> None:
@@ -106,8 +111,8 @@ def shop(tmp_path, monkeypatch):
                 admin_user_id=admin.id,
                 business_name="DITTO DIGITAL PRINTSHOP",
                 business_address="SAMPLE ADDRESS",
-                created_at=datetime.now(),
-                updated_at=datetime.now(),
+                created_at=clock.now(),
+                updated_at=clock.now(),
             )
         )
         s.sign_in(ADMIN_PHONE, ADMIN_PIN)

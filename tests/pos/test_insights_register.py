@@ -1,5 +1,5 @@
 """Insights include the register's sales: services, load income and GCash/Maya fees, as the Summary counts them."""
-from datetime import date
+from app import clock
 
 from tests.pos.test_register import ids
 
@@ -22,7 +22,7 @@ def test_insights_include_register_sales(shop):
                                                   "customer_mobile": "09181112222", "reference": "abc1", "tendered": "1100"})
     assert r.status_code == 200, r.text
 
-    today = date.today().isoformat()
+    today = clock.today().isoformat()
     data = client.get("/api/admin/insights", params={"from_date": today, "to_date": today}).json()
     reg = data["register"]
     # services 80 + 45; load income 16 (example ₱15 fee + ₱1 rounding); cash-in fee 25 (example fees); the void doesn't count

@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="shop-timezone" content="{{ shop_timezone }}">
+    <script src="{{ '/static/js/shop_time.js' | v }}"></script>
     <title>{% block title %}Bills Admin{% endblock %} | {{ shop_name() }}</title>
 
     <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">

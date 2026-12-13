@@ -1,10 +1,11 @@
 """Admin's personal transactions: no service charge or fees; paid like a customer, or from shop funds."""
-from datetime import date, timedelta
+from datetime import timedelta
+from app import clock
 
 from app.models import BillerRule
 from tests.conftest import ALL_RIGHTS, ENCODER_PHONE, ENCODER_PIN
 
-TODAY = date.today()
+TODAY = clock.today()
 GLOBE, GCASH = 1, 1
 
 
@@ -124,7 +125,6 @@ def test_personal_from_shop_funds_in_summary_and_end_of_day(shop):
 
 def test_admins_personal_cash_in_and_cash_out_in_the_shop_sale(shop):
     """The admin's own cash-in or cash-out rings up in the shop sale: no fee; a cash-in from shop funds collects nothing."""
-    from datetime import date
 
     from sqlmodel import Session, select
 
@@ -147,7 +147,7 @@ def test_admins_personal_cash_in_and_cash_out_in_the_shop_sale(shop):
     assert (txns["P1"].personal, txns["P1"].fee_cents, txns["P1"].collect_cents) == ("paid", 0, 50_000)
     assert (txns["P2"].personal, txns["P2"].collect_cents) == ("shop", 0)
     assert (txns["P3"].personal, txns["P3"].fee_cents, txns["P3"].give_cents) == ("paid", 0, 30_000)
-    summary = c.get(f"/pos/summary?start={date.today()}&end={date.today()}")
+    summary = c.get(f"/pos/summary?start={clock.today()}&end={clock.today()}")
     assert summary.status_code == 200
 
 

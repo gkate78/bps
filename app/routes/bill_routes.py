@@ -2,6 +2,7 @@ import csv
 import io
 import re
 from datetime import date, datetime
+from app import clock
 from typing import Literal, Optional
 from urllib.parse import quote_plus
 
@@ -313,6 +314,15 @@ def _serialize_visible_fields(selected: list[str]) -> str:
     return ",".join(ordered)
 
 
+MAX_RECEIPT_COPIES = 3
+
+
+def receipt_copies(profile: Optional[BusinessProfile]) -> int:
+    """Copies of each bill's receipt to print, as set in Admin Settings (2 until set)."""
+    value = profile.receipt_copies if profile and profile.receipt_copies else 2
+    return min(max(int(value), 1), MAX_RECEIPT_COPIES)
+
+
 def _build_receipt_settings(profile: Optional[BusinessProfile]) -> dict:
     visible = set(RECEIPT_FIELD_KEYS)
     show_headings = bool(profile.receipt_show_headings) if profile else True
@@ -456,7 +466,7 @@ async def admin_records_print(
             "totals": totals,
             "scope": [part for part in scope if part] or ["All records"],
             "truncated": totals["count"] > len(rows),
-            "printed_at": datetime.now(),
+            "printed_at": clock.now(),
             "printed_by": " ".join(filter(None, [current_user.first_name, current_user.last_name])),
         },
     )
@@ -521,7 +531,7 @@ async def admin_records_payment_sheet(
             "business": (profile.business_name if profile else "") or "",
             "phone": _sheet_phone(profile.business_phone if profile else ""),
             "biller": biller,
-            "day": date.today(),
+            "day": clock.today(),
             "lines": lines,
             "total": total_cents / 100,
             "cash": cash_cents / 100,
@@ -585,7 +595,7 @@ async def smwd_apply(
         record.payment_reference = reference
         record.payment_channel = payload.channel
         stamp_settled(record, had_payment_reference=False)
-        record.updated_at = datetime.utcnow()
+        record.updated_at = clock.now()
         db.add(record)
         applied.append(record.reference)
         await _log_record_audit(
@@ -772,7 +782,7 @@ async def get_reports_summary(
     db: AsyncSession = Depends(get_db),
     _: UserAccount = Depends(require_owner_or_admin),
 ):
-    ref_date = reference_date or date_alias or date.today()
+    ref_date = reference_date or date_alias or clock.today()
     return await reconciliation_report_summary(db, period=period, reference_date=ref_date)
 
 
@@ -800,7 +810,7 @@ async def get_insights(
     db: AsyncSession = Depends(get_db),
     _: UserAccount = Depends(require_owner_or_admin),
 ):
-    end = to_date or date.today()
+    end = to_date or clock.today()
     start = from_date or date(end.year, 1, 1)
     if start > end:
         raise HTTPException(status_code=400, detail="From date must be on or before To date")
@@ -874,6 +884,7 @@ async def admin_settings_page(
             "receipt_show_business_email": bool(profile.receipt_show_business_email) if profile else False,
             "receipt_show_business_tin": bool(profile.receipt_show_business_tin) if profile else False,
             "receipt_show_footer": bool(profile.receipt_show_footer) if profile else True,
+            "receipt_copies": receipt_copies(profile),
             "biller_rules": biller_rules,
             "payment_channels": await list_payment_channels(db, active_only=False),
             "encoders": await _encoders_with_rights(db),
@@ -903,6 +914,7 @@ async def update_business_settings(
     receipt_show_business_email: Optional[str] = Form(None),
     receipt_show_business_tin: Optional[str] = Form(None),
     receipt_show_footer: Optional[str] = Form(None),
+    receipt_copies_count: str = Form("", alias="receipt_copies"),
     db: AsyncSession = Depends(get_db),
     current_user: UserAccount = Depends(require_owner_or_admin),
 ):
@@ -914,6 +926,13 @@ async def update_business_settings(
         return RedirectResponse(url="/admin/settings?error=Business+address+is+required", status_code=303)
     if not validate_business_email(business_email):
         return RedirectResponse(url="/admin/settings?error=Invalid+business+email+address", status_code=303)
+
+    try:
+        copies = int(receipt_copies_count or 2)
+    except ValueError:
+        copies = 0
+    if not 1 <= copies <= MAX_RECEIPT_COPIES:
+        return RedirectResponse(url="/admin/settings?error=Receipt+copies+must+be+1+to+3", status_code=303)
 
     profile = await _get_profile_for_admin(db, current_user.id)
     if profile is None:
@@ -933,6 +952,7 @@ async def update_business_settings(
             receipt_show_business_email=receipt_show_business_email is not None,
             receipt_show_business_tin=receipt_show_business_tin is not None,
             receipt_show_footer=receipt_show_footer is not None,
+            receipt_copies=copies,
         )
     else:
         profile.business_name = cleaned_name
@@ -950,7 +970,8 @@ async def update_business_settings(
         profile.receipt_show_business_email = receipt_show_business_email is not None
         profile.receipt_show_business_tin = receipt_show_business_tin is not None
         profile.receipt_show_footer = receipt_show_footer is not None
-        profile.updated_at = datetime.utcnow()
+        profile.receipt_copies = copies
+        profile.updated_at = clock.now()
 
     db.add(profile)
     await db.commit()
@@ -991,7 +1012,7 @@ async def create_encoder_user(
         pin_hash, pin_salt = hash_pin(pin)
         user.pin_hash = pin_hash
         user.pin_salt = pin_salt
-        user.updated_at = datetime.utcnow()
+        user.updated_at = clock.now()
     else:
         pin_hash, pin_salt = hash_pin(pin)
         user = UserAccount(
@@ -1098,7 +1119,7 @@ async def upsert_biller_rule(
         rule.account_format = account_format
         rule.category = category
         rule.is_active = is_active is not None
-        rule.updated_at = datetime.utcnow()
+        rule.updated_at = clock.now()
     # Fees for inactive channels (no box on the form) are kept.
     inactive = {c.code for c in await list_payment_channels(db, active_only=False) if not c.is_active}
     rule.set_channel_fees({**{k: v for k, v in rule.channel_fees.items() if k in inactive}, **channel_fees})
@@ -1150,7 +1171,7 @@ async def save_payment_channel(
     channel.name = " ".join(str(name or "").split())[:60]
     channel.fee = round(float(fee), 2)
     channel.is_active = is_active is not None
-    channel.updated_at = datetime.utcnow()
+    channel.updated_at = clock.now()
     db.add(channel)
     await _log_record_audit(
         db, action="payment_channel", status="success", current_user=current_user,
@@ -1179,7 +1200,7 @@ async def channel_balances_page(
             "request": request,
             "current_user": current_user,
             "balances": await cb.balances(db),
-            "today": date.today().isoformat(),
+            "today": clock.today().isoformat(),
             "error": request.query_params.get("error", "").strip(),
             "success": request.query_params.get("success", "").strip(),
         },
@@ -1457,7 +1478,7 @@ async def import_biller_rules_csv(
             if csv_category:
                 rule.category = csv_category
             rule.is_active = is_active
-            rule.updated_at = datetime.utcnow()
+            rule.updated_at = clock.now()
             updated += 1
         db.add(rule)
 
@@ -1508,7 +1529,7 @@ async def save_encoder_rights(
     before = user.register_rights or "-"
     given = {r for r in rights.RIGHTS if form.get(r)}
     user.register_rights = rights.to_text(given)
-    user.updated_at = datetime.utcnow()
+    user.updated_at = clock.now()
     db.add(user)
     await _log_record_audit(db, action="encoder_rights", status="success", current_user=current_user,
                             detail=f"user_id={user.id}, before={before}, after={user.register_rights or '-'}"[:255])
@@ -1522,7 +1543,7 @@ async def save_encoder_rights(
             theirs = rights.parse(other.register_rights)
             if right in theirs:
                 other.register_rights = rights.to_text(theirs - {right})
-                other.updated_at = datetime.utcnow()
+                other.updated_at = clock.now()
                 db.add(other)
                 moved_from.append(f"{other.first_name} {other.last_name}".strip())
                 await _log_record_audit(db, action="encoder_rights", status="success", current_user=current_user,
@@ -1548,7 +1569,7 @@ async def remove_encoder_role(
         return RedirectResponse(url="/admin/settings?error=Cannot+remove+an+admin+role", status_code=303)
 
     user.role = "customer"
-    user.updated_at = datetime.utcnow()
+    user.updated_at = clock.now()
     db.add(user)
     await db.commit()
     return RedirectResponse(url="/admin/settings?success=Encoder+removed", status_code=303)
@@ -1727,7 +1748,7 @@ async def upsert_user(
         user.role = role
         user.pin_hash = pin_hash
         user.pin_salt = pin_salt
-        user.updated_at = datetime.utcnow()
+        user.updated_at = clock.now()
     else:
         user = UserAccount(
             first_name=first_name,
@@ -1830,7 +1851,7 @@ async def get_my_transactions(
     current_user: UserAccount = Depends(require_data_entry_access),
 ):
     """Payments the signed-in user entered; defaults to today."""
-    end = to_date or date.today()
+    end = to_date or clock.today()
     start = from_date or end
     if start > end:
         raise HTTPException(status_code=400, detail="From date must be on or before To date")
@@ -1880,15 +1901,15 @@ async def _receipts_response(
 ):
     business_profile = await _get_receipt_business_profile(db, current_user)
     try:
-        copies = int(request.query_params.get("copies") or 2)
+        copies = int(request.query_params.get("copies") or receipt_copies(business_profile))
     except ValueError:
-        copies = 2
+        copies = receipt_copies(business_profile)
     return templates.TemplateResponse(
         "receipt.html",
         {
             "request": request,
             "records": records,
-            "copies": min(max(copies, 1), 3),
+            "copies": min(max(copies, 1), MAX_RECEIPT_COPIES),
             "business_profile": business_profile,
             "receipt_settings": _build_receipt_settings(business_profile),
             "payment": payment,
@@ -1912,7 +1933,7 @@ async def prepare_new_record(db: AsyncSession, payload: RecordCreate, current_us
         raise HTTPException(status_code=400, detail="Select the mode of payment.")
 
     if payload.txn_datetime is None:
-        payload.txn_datetime = datetime.now()
+        payload.txn_datetime = clock.now()
     if payload.txn_date is None:
         payload.txn_date = payload.txn_datetime.date()
 

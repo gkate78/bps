@@ -1,5 +1,5 @@
 """A bill paid to the biller a part at a time: each payment lowers the balance; Pending until fully paid."""
-from datetime import date
+from app import clock
 
 from sqlmodel import Session, select
 
@@ -42,7 +42,7 @@ def test_paying_the_biller_in_parts(shop):
     r = client.post(f"/api/records/{rec.id}/payments", json={"amount": 6000.01})
     assert r.status_code == 400 and "only ₱6,000.00" in r.text
     r = client.post(f"/api/records/{rec.id}/payments", json={"amount": 6000, "reference": "bpi-2", "channel": "BPI_CC",
-                                                             "paid_on": date.today().isoformat()})
+                                                             "paid_on": clock.today().isoformat()})
     assert r.json()["balance"] == 0
     rec = record(shop)
     assert (rec.payment_reference, rec.payment_channel) == ("BPI-2", "BPI_CC") and rec.settled_at is not None
@@ -74,7 +74,7 @@ def test_the_biller_is_paid_the_bill_amount_without_charges(shop):
 
     shop.add(BillerRule(biller="MERALCO", service_charge=15, late_charge=35))
     client = shop.client
-    overdue = (date.today() - timedelta(days=3)).isoformat()
+    overdue = (clock.today() - timedelta(days=3)).isoformat()
     r = client.post("/pos/api/bills", json={"bills": [bill(amount="1000", due_date=overdue)], "cash": "1050"})
     assert r.status_code == 200, r.text
     rec = record(shop)
@@ -95,7 +95,7 @@ def test_end_of_day_pays_the_biller_the_bill_amount_and_system_charge(shop):
 
     shop.add(BillerRule(biller="MERALCO", service_charge=15, late_charge=35, system_charge_cash=5, system_charge_bayad=2))
     client = shop.client
-    overdue = (date.today() - timedelta(days=3)).isoformat()
+    overdue = (clock.today() - timedelta(days=3)).isoformat()
     client.post("/pos/api/bills", json={"bills": [bill(amount="1000", due_date=overdue)], "cash": "1050"})
     rec = record(shop)
     client.post(f"/api/records/{rec.id}/payments", json={"amount": 1000, "channel": "CASH"})
@@ -135,7 +135,7 @@ def test_a_bill_already_fully_paid_is_processed(shop):
     client.post("/pos/api/bills", json={"bills": [bill(amount="1000")], "cash": "1015"})
     rec = record(shop)
     with Session(shop.engine) as session:
-        session.add(BillPayment(record_id=rec.id, paid_on=date.today(), amount=1000, reference="R1", channel="BPI_CC"))
+        session.add(BillPayment(record_id=rec.id, paid_on=clock.today(), amount=1000, reference="R1", channel="BPI_CC"))
         session.commit()
     assert record(shop).payment_reference is None
     s = client.get(f"/api/records/{rec.id}/payments").json()
@@ -189,7 +189,7 @@ def test_channel_balance_goes_down_with_each_payment_and_up_when_replenished(sho
     assert "Set the starting balance first" in client.post(
         "/admin/channel-balances/CC_SHOP/entries", data={"amount": "100"}).text
 
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    yesterday = (clock.today() - timedelta(days=1)).isoformat()
     r = client.post("/admin/channel-balances/CC_SHOP/starting", data={"amount": "5000", "as_of": yesterday}, follow_redirects=False)
     assert r.status_code == 303 and "success" in r.headers["location"]
 
@@ -222,7 +222,7 @@ def test_channel_balance_goes_down_with_each_payment_and_up_when_replenished(sho
     assert "5,000.00" in page and "Replenished" in page and "CARD-1" in page
 
     # A starting balance set later leaves out what was paid before it.
-    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    tomorrow = (clock.today() + timedelta(days=1)).isoformat()
     client.post("/admin/channel-balances/CC_SHOP/starting", data={"amount": "8000", "as_of": tomorrow})
     b = asyncio.run(left())
     assert (b["used"], b["left"]) == (0, 8000)

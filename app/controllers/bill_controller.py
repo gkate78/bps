@@ -5,6 +5,7 @@ import math
 import re
 import secrets
 from datetime import date, datetime, timedelta
+from app import clock
 from typing import Optional
 from uuid import uuid4
 
@@ -149,7 +150,7 @@ def _stamp_settled(record: BillRecord, had_payment_reference: bool) -> None:
     """Record when a bill is first paid to the biller; clear it if the payment reference is removed."""
     has_reference = _has_text(record.payment_reference)
     if has_reference and not had_payment_reference:
-        record.settled_at = datetime.now()
+        record.settled_at = clock.now()
     elif not has_reference:
         record.settled_at = None
 
@@ -376,7 +377,7 @@ def _compute_late_charge(
     """Zero unless overdue; then the amount the cashier typed from the bill, else the biller rule's."""
     if due_date is None:
         return 0.0
-    basis_date = ref_date or date.today()
+    basis_date = ref_date or clock.today()
     if due_date >= basis_date:
         return 0.0
     if typed is not None:
@@ -529,7 +530,7 @@ async def quote_bill(
     (or the late charge typed from the bill)."""
     charge_map, late_map = await _get_biller_rule_maps(db)
     amounts = _apply_computations(
-        {"biller": biller, "bill_amt": bill_amt, "due_date": due_date, "txn_date": date.today(), "personal": personal,
+        {"biller": biller, "bill_amt": bill_amt, "due_date": due_date, "txn_date": clock.today(), "personal": personal,
          "late_charge_typed": late_charge_typed},
         charge_map,
         late_map,
@@ -554,7 +555,7 @@ async def find_monthly_duplicate(
     amount = round(float(bill_amt or 0), 2)
     if not account_key or amount <= 0:
         return None
-    start, end = _month_range(txn_date or date.today())
+    start, end = _month_range(txn_date or clock.today())
     stmt = (
         select(BillRecord)
         .where(
@@ -587,7 +588,7 @@ async def create_record(db: AsyncSession, payload: dict) -> BillRecord:
 
 async def build_record(db: AsyncSession, payload: dict) -> BillRecord:
     """The new bill with its charges and reference, not added to the session yet. Raises 409 for a duplicate."""
-    txn_datetime = payload.get("txn_datetime") or datetime.now()
+    txn_datetime = payload.get("txn_datetime") or clock.now()
     txn_date = payload.get("txn_date") or txn_datetime.date()
     payload["txn_datetime"] = txn_datetime
     payload["txn_date"] = txn_date
@@ -765,7 +766,7 @@ async def update_record(db: AsyncSession, record_id: int, updates: dict) -> Bill
     if not record.reference:
         record.reference = await _generate_reference(db, record.txn_date)
 
-    record.updated_at = datetime.now()
+    record.updated_at = clock.now()
 
     db.add(record)
     await db.commit()
@@ -794,7 +795,7 @@ PART_PAYMENT_DAYS = 120  # a statement's part payments are looked for this far b
 
 
 def _statement_filter(biller: str, account: str, statement_amt: float):
-    since = date.today() - timedelta(days=PART_PAYMENT_DAYS)
+    since = clock.today() - timedelta(days=PART_PAYMENT_DAYS)
     return and_(
         BillRecord.biller == str(biller or "").strip().upper(),
         BillRecord.account == str(account or "").strip().upper(),
@@ -852,7 +853,7 @@ async def open_statement(db: AsyncSession, biller: str, account: str) -> Optiona
     biller_key, account_key = str(biller or "").strip().upper(), str(account or "").strip().upper()
     if not biller_key or not account_key:
         return None
-    since = date.today() - timedelta(days=PART_PAYMENT_DAYS)
+    since = clock.today() - timedelta(days=PART_PAYMENT_DAYS)
     rows = (
         await db.execute(
             select(BillRecord)
@@ -937,7 +938,7 @@ async def add_bill_payment(
         raise HTTPException(status_code=400, detail=f"The balance is only ₱{summary['balance']:,.2f}")
     reference = str(reference or "").strip().upper()[:120] or None
     channel = str(channel or "").strip().upper()[:32] or None
-    payment = BillPayment(record_id=record.id, paid_on=paid_on or date.today(), amount=amount, reference=reference,
+    payment = BillPayment(record_id=record.id, paid_on=paid_on or clock.today(), amount=amount, reference=reference,
                           channel=channel, created_by_user_id=user_id)
     db.add(payment)
     balance = round(summary["balance"] - amount, 2)
@@ -946,8 +947,8 @@ async def add_bill_payment(
         record.payment_reference = reference or f"PAID IN {len(payments) + 1} PARTS"
         if channel:
             record.payment_channel = channel
-        record.settled_at = datetime.now()
-    record.updated_at = datetime.now()
+        record.settled_at = clock.now()
+    record.updated_at = clock.now()
     db.add(record)
     await db.flush()
     return payments_summary(record, [*payments, payment])
@@ -962,8 +963,8 @@ def _settle_if_paid(record: BillRecord, payments: list[BillPayment]) -> bool:
     record.payment_reference = last.reference or f"PAID IN {len(payments)} PARTS"
     if last.channel:
         record.payment_channel = last.channel
-    record.settled_at = last.paid_at or datetime.now()
-    record.updated_at = datetime.now()
+    record.settled_at = last.paid_at or clock.now()
+    record.updated_at = clock.now()
     return True
 
 
@@ -999,7 +1000,7 @@ async def delete_bill_payment(db: AsyncSession, record: BillRecord, payment_id: 
     if payments_summary(record, rest)["balance"] > 0 and _has_text(record.payment_reference):
         record.payment_reference = None
         record.settled_at = None
-        record.updated_at = datetime.now()
+        record.updated_at = clock.now()
         db.add(record)
     await db.flush()
     return payments_summary(record, rest)
@@ -1139,7 +1140,7 @@ async def upsert_customer_from_record(
             existing.biller = biller or existing.biller
             existing.customer_name = customer_name or existing.customer_name
             existing.phone = phone or existing_phone
-        existing.updated_at = datetime.utcnow()
+        existing.updated_at = clock.now()
         db.add(existing)
         await db.commit()
         await db.refresh(existing)
@@ -1615,7 +1616,7 @@ def _build_record_filters(
     apply_default_month_when_empty: bool = False,
 ) -> list:
     filters = []
-    today = date.today()
+    today = clock.today()
 
     if apply_default_month_when_empty and not any([biller, from_date, to_date, due_status, due_from, due_to, status]):
         month_start = today.replace(day=1)
@@ -1689,7 +1690,7 @@ async def records_kpi_summary(
     processed = 0
     pending = 0
     urgent = 0
-    urgent_until = date.today() + timedelta(days=3)
+    urgent_until = clock.today() + timedelta(days=3)
     for _, payment_reference, due_date in rows:
         is_processed = payment_reference is not None and str(payment_reference).strip() != ""
         if is_processed:
@@ -1952,7 +1953,7 @@ async def import_csv_records(
     charge_map, late_map = await _get_biller_rule_maps(db)
     if not charge_map:
         raise NoActiveBillerRulesError()
-    import_batch_id = f"IMP-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8].upper()}"
+    import_batch_id = f"IMP-{clock.now().strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8].upper()}"
     raw_logged = 0
 
     created = 0

@@ -1,5 +1,5 @@
 """Parking: put an unpaid transaction on hold, serve the next customer, then resume it."""
-from datetime import date
+from app import clock
 
 
 def test_park_resume_and_discard(shop):
@@ -34,7 +34,7 @@ def test_park_resume_and_discard(shop):
 
     assert client.post(f"/pos/api/parked/{walk_in['id']}/discard").status_code == 200
     assert client.get("/pos/api/parked").json() == []
-    assert "parked transaction" not in client.get(f"/pos/eod?day={date.today().isoformat()}").text
+    assert "parked transaction" not in client.get(f"/pos/eod?day={clock.today().isoformat()}").text
 
 
 def test_park_needs_a_signed_in_staff_member(shop):

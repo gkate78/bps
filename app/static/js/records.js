@@ -5,14 +5,7 @@ function currency(value) {
 
 /** Return current local date/time as YYYY-MM-DDTHH:mm:ss (no timezone) so server stores and returns same, and display matches. */
 function toLocalISOString(d) {
-    const date = d || new Date();
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    const h = String(date.getHours()).padStart(2, "0");
-    const min = String(date.getMinutes()).padStart(2, "0");
-    const s = String(date.getSeconds()).padStart(2, "0");
-    return `${y}-${m}-${day}T${h}:${min}:${s}`;
+    return shopNowISO(d);  // the shop's clock, not the device's zone (BPS-292)
 }
 
 function formatDateTime(value) {
@@ -280,11 +273,7 @@ function updateCurrentDateTime() {
 }
 
 function setCurrentTxnDate() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    const d = String(now.getDate()).padStart(2, "0");
-    dom.txnDate.value = `${y}-${m}-${d}`;
+    dom.txnDate.value = shopToday();
 }
 
 function syncConfirmationReferenceState() {
@@ -1002,7 +991,7 @@ async function loadBillerPayments(recordId) {
         const response = await fetch(`/api/records/${recordId}/payments`);
         if (!response.ok || billerPay.recordId !== recordId) return;
         renderBillerPayments(await response.json());
-        billerPay.date.value = new Date().toLocaleDateString("en-CA");
+        billerPay.date.value = shopToday();
         billerPay.referenceInput.value = "";
         billerPay.channel.value = dom.paymentChannel?.value || "";
         billerPay.section.hidden = false;

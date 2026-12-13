@@ -7,7 +7,7 @@ Runs the database migrations (app/migrations) at startup.
 """
 import os
 import sqlite3
-from datetime import datetime
+from app import clock
 from pathlib import Path
 
 from alembic import command
@@ -52,7 +52,7 @@ def _backup(db_file: str, target: str) -> str:
     folder = Path(db_file).resolve().parent / "backups"
     folder.mkdir(exist_ok=True)
     stem = Path(db_file).stem
-    path = folder / f"{stem}-before-migration-{target}-{datetime.now():%Y%m%d-%H%M%S}.db"
+    path = folder / f"{stem}-before-migration-{target}-{clock.now():%Y%m%d-%H%M%S}.db"
     src, dst = sqlite3.connect(db_file), sqlite3.connect(path)
     try:
         src.backup(dst)

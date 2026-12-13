@@ -11,6 +11,7 @@ import secrets
 import urllib.error
 import urllib.request
 from datetime import datetime
+from app import clock
 from pathlib import Path
 
 from sqlalchemy import text
@@ -170,7 +171,7 @@ async def run_backup(trigger: str, user_id: int | None = None) -> str:
             url, password = s.gsheets_url or "", s.gsheets_password or ""
         if not url or not password:
             raise BackupError("Set up the Google Sheet link first.")
-        sent_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        sent_at = clock.now().strftime("%Y-%m-%d %H:%M")
         error, rows, pending = None, 0, []
         try:
             for table in await collect_tables():
@@ -189,7 +190,7 @@ async def run_backup(trigger: str, user_id: int | None = None) -> str:
         message = error or f"Backed up {len(TABLES)} tabs ({rows:,} rows) and {len(pending):,} pending bills to PAYMENT REFERENCES"
         async with bps_db.AsyncSessionLocal() as db:
             s = await get_settings(db)
-            s.gsheets_last_at = datetime.now()
+            s.gsheets_last_at = clock.now()
             s.gsheets_last_result = f"{'FAILED: ' if error else ''}{message} ({trigger})"[:500]
             db.add(s)
             add_audit(db, "gsheets", 1, "backup_failed" if error else "backup", user_id, {"trigger": trigger, "result": message})
@@ -219,7 +220,7 @@ def copy_database() -> str:
     db_file = Path(bps_db.engine.url.database).resolve()
     folder = db_file.parent / "backups"
     folder.mkdir(exist_ok=True)
-    target = folder / f"{db_file.stem}-backup-now-{datetime.now():%Y%m%d-%H%M%S}.db"
+    target = folder / f"{db_file.stem}-backup-now-{clock.now():%Y%m%d-%H%M%S}.db"
     import sqlite3
 
     src, dst = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True), sqlite3.connect(target)

@@ -16,4 +16,4 @@ class BillRecordImportRaw(SQLModel, table=True):
     ingest_status: str = Field(default="SKIPPED", max_length=16, index=True)
     ingest_note: Optional[str] = Field(default=None, max_length=255)
     raw_row_json: str = Field(default="")
-    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False, index=True)
+    created_at: datetime = Field(default_factory=clock.now, nullable=False, index=True)

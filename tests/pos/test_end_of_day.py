@@ -1,15 +1,16 @@
 """End of day: one count for bills and shop, and bill settlements by settled_at + payment_channel."""
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
+from app import clock
 
 from app.models import BillRecord
 from tests.conftest import ALL_RIGHTS, ADMIN_PHONE, ADMIN_PIN, ENCODER_PHONE, ENCODER_PIN
 
-TODAY = date.today()
+TODAY = clock.today()
 
 
 def bill(total: float, charge: float, method: str = "CASH", **extra) -> BillRecord:
     fields = {
-        "txn_datetime": datetime.now(),
+        "txn_datetime": clock.now(),
         "txn_date": TODAY,
         "account": "1234567890",
         "biller": "MERALCO",
@@ -46,7 +47,7 @@ def test_settled_at_is_stamped_when_a_bill_is_paid_to_the_biller(shop):
 
 def test_end_of_day_one_count_for_bills_and_shop(shop):
     client = shop.client
-    now = datetime.now()
+    now = clock.now()
     # Bills: ₱1,015 cash (₱15 charge), ₱510 paid by the customer through GCash (₱10 charge).
     # Settled today: the cash bill in cash, the GCash bill from GCash, and an older bill through Bayad.
     shop.add(

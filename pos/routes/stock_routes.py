@@ -1,5 +1,6 @@
 """Stock page (DEC-077): materials, restocks, counts, what each item uses, and cost and profit per service."""
 from datetime import date, datetime, timedelta
+from app import clock
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -42,7 +43,7 @@ async def stock_page(
     db: AsyncSession = Depends(get_db),
 ):
     flash = request.session.pop("pos_flash", None) or {}
-    today = date.today()
+    today = clock.today()
     start = from_date or today.replace(day=1)
     end = to_date or today
     if end < start:

@@ -1,6 +1,6 @@
 """Backup to Google Sheets, with the Apps Script call replaced by a fake (nothing is sent)."""
 import json
-from datetime import date
+from app import clock
 
 from pos.controllers import gsheets_controller as gsheets
 from tests.pos.test_end_of_day import bill
@@ -70,7 +70,7 @@ def test_backup_after_end_of_day_and_failures_show_in_settings(shop, monkeypatch
     client = shop.client
     client.get("/pos/settings")
     client.post("/pos/settings/gsheets", data={"url": URL, "after_eod": "1"})
-    r = client.post(f"/pos/api/eod/{date.today().isoformat()}", json={"opening_cash": "0", "counted_cash": "0", "wallets": []})
+    r = client.post(f"/pos/api/eod/{clock.today().isoformat()}", json={"opening_cash": "0", "counted_cash": "0", "wallets": []})
     assert r.status_code == 200, r.text
     assert sent  # ran in the background after the save
     page = client.get("/pos/settings").text
@@ -79,7 +79,7 @@ def test_backup_after_end_of_day_and_failures_show_in_settings(shop, monkeypatch
     # Turned off: saving End of day doesn't send.
     client.post("/pos/settings/gsheets", data={"url": URL})
     sent.clear()
-    client.post(f"/pos/api/eod/{date.today().isoformat()}", json={"opening_cash": "0", "counted_cash": "0", "wallets": []})
+    client.post(f"/pos/api/eod/{clock.today().isoformat()}", json={"opening_cash": "0", "counted_cash": "0", "wallets": []})
     assert sent == []
 
 

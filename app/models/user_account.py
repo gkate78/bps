@@ -24,5 +24,5 @@ class UserAccount(SQLModel, table=True):
     # Admins and the business owner have them all (app/rights.py).
     register_rights: Optional[str] = Field(default=None, max_length=60)
 
-    created_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=clock.utcnow, nullable=False)
+    created_at: datetime = Field(default_factory=clock.now, nullable=False)
+    updated_at: datetime = Field(default_factory=clock.now, nullable=False)

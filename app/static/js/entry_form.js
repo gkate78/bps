@@ -1,13 +1,6 @@
 /** Return current local date/time as YYYY-MM-DDTHH:mm:ss (no timezone) so server stores and returns same, and display matches. */
 function toLocalISOString(d) {
-    const date = d || new Date();
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    const h = String(date.getHours()).padStart(2, "0");
-    const min = String(date.getMinutes()).padStart(2, "0");
-    const s = String(date.getSeconds()).padStart(2, "0");
-    return `${y}-${m}-${day}T${h}:${min}:${s}`;
+    return shopNowISO(d);  // the shop's clock, not the device's zone (BPS-292)
 }
 
 function parseNum(value) {
@@ -82,10 +75,7 @@ function isOverdue(dueDateValue) {
     if (!dueDateValue) {
         return false;
     }
-    const due = new Date(`${dueDateValue}T00:00:00`);
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    return due < now;
+    return dueDateValue < shopToday();
 }
 
 function computeCharge(biller, billAmount) {

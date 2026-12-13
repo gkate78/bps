@@ -1,12 +1,13 @@
 """Cash is collected to the whole peso: under 50 centavos rounds down, 50 and up rounds up.
 ₱1,025.45 paid with ₱1,100 gets ₱75 change; ₱1,025.50 gets ₱74. GCash/Maya stay exact."""
-from datetime import date, timedelta
+from datetime import timedelta
+from app import clock
 
 from app.controllers.bill_controller import cash_to_collect
 from app.models import BillerRule
 from pos.money import cash_due_cents
 
-TODAY = date.today()
+TODAY = clock.today()
 
 
 def test_rounding_rule():

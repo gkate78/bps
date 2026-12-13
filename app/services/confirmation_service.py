@@ -2,6 +2,7 @@ import os
 import secrets
 from dataclasses import dataclass
 from datetime import datetime
+from app import clock
 from typing import Protocol
 
 
@@ -36,7 +37,7 @@ class LocalConfirmationService:
         preferred_channel: str | None = None,
     ) -> ConfirmationDispatchResult:
         channel = (preferred_channel or self.default_channel or "sms").strip().lower()
-        sent_at = datetime.utcnow()
+        sent_at = clock.now()
         message_id = f"local-{secrets.token_hex(6)}"
         print(
             "[LOCAL_CONFIRMATION] "

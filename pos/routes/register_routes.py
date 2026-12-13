@@ -1,6 +1,7 @@
 import html
 import time
 from datetime import date
+from app import clock
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -434,7 +435,7 @@ async def sale_receipt(
     wallet_txns = [] if by_wallet else await sales.linked_wallet_txns(db, sale.id)
     cash_out = await sales.linked_cash_out(db, sale.id) if by_wallet else None
     if bills and not lines and not wallet_txns and not cash_out:
-        # Only bills: just each bill's own receipt (2 copies), as from the Bills tab, no sale receipt.
+        # Only bills: just each bill's own receipt (the copies set in Admin Settings), as from the Bills tab, no sale receipt.
         from app.routes.bill_routes import _receipts_response
 
         return await _receipts_response(request, db, user, bills, payment=_bills_payment(sale, bills))
@@ -443,7 +444,7 @@ async def sale_receipt(
         + sum(int(round(float(b.total or 0) * 100)) for b in bills)
         + sum(t.collect_cents - t.give_cents for t in wallet_txns)
     )
-    from app.routes.bill_routes import _build_receipt_settings, _get_receipt_business_profile
+    from app.routes.bill_routes import _build_receipt_settings, _get_receipt_business_profile, receipt_copies
 
     profile = await _get_receipt_business_profile(db, user) if bills else None
     return templates.TemplateResponse(
@@ -458,6 +459,7 @@ async def sale_receipt(
             "grand_total_cents": grand_total,
             "business_profile": profile,
             "receipt_settings": _build_receipt_settings(profile) if bills else None,
+            "bill_copies": receipt_copies(profile),
             "payment": {"with_sale": True, "sale_no": sale.sale_no},  # on each bill's own receipt
             "statement_left": await statement_left(db, bills),
             "settings": await get_settings(db),
@@ -527,14 +529,14 @@ async def jobs_page(
             "rows": await sales.list_job_orders(db, show, q),
             "show": show,
             "q": q,
-            "today": date.today(),
+            "today": clock.today(),
             "wallets": await list_wallets(db, active_only=True),
         },
     )
 
 
 def _parse_range(start: Optional[str], end: Optional[str]) -> tuple[date, date]:
-    today = date.today()
+    today = clock.today()
     try:
         start_d = date.fromisoformat(start) if start else today
     except ValueError:
@@ -596,7 +598,7 @@ async def summary_page(
         "pos/summary.html",
         {"user": user, "active": "summary", "s": summary, "start": start_d, "end": end_d, "wallets": wallets,
          "by": by, "breakdown": breakdown, "pending": await pending_bills(db, start_d, end_d),
-         "quick": quick_ranges(date.today())},
+         "quick": quick_ranges(clock.today())},
     )
 
 

@@ -768,7 +768,7 @@ async function loadInsights() {
 }
 
 function applyPreset(value) {
-    const today = new Date();
+    const today = new Date(`${shopToday()}T00:00:00`);
     let from;
     let to = today;
     if (value === "ytd") from = new Date(today.getFullYear(), 0, 1);

@@ -1,5 +1,5 @@
 """Payment references typed in the Google Sheet's PAYMENT REFERENCES tab, with Google replaced by a fake."""
-from datetime import date, datetime
+from app import clock
 
 from sqlmodel import Session, select
 
@@ -7,11 +7,11 @@ from app.models import BillRecord, RecordAuditLog
 from pos.controllers import gsheets_controller as gsheets
 
 URL = "https://script.google.com/macros/s/TEST-DEPLOYMENT/exec"
-TODAY = date.today()
+TODAY = clock.today()
 
 
 def add(shop, ref, paid_ref=None, account="1980595543"):
-    shop.add(BillRecord(txn_datetime=datetime.now(), txn_date=TODAY, account=account, biller="MERALCO",
+    shop.add(BillRecord(txn_datetime=clock.now(), txn_date=TODAY, account=account, biller="MERALCO",
                         customer_name="SAMPLE CUSTOMER", cp_number="", bill_amt=500, charge=15, total=515, cash=515,
                         due_date=TODAY, reference=ref, payment_reference=paid_ref))
 

@@ -1,9 +1,10 @@
 """A bill paid twice to the biller (noted DOUBLE PAYMENT) reminds the cashier on the account's next bill."""
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
+from app import clock
 
 from app.models import BillerRule, BillRecord
 
-TODAY = date.today()
+TODAY = clock.today()
 DUE = (TODAY + timedelta(days=5)).isoformat()
 
 

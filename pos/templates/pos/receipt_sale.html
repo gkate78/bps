@@ -83,8 +83,8 @@
 {% endblock %}
 
 {% block after %}
-{# Each bill's own receipt, 2 copies, in the same print job (as from the Bills tab). #}
-{% for record in bills or [] %}{% for _ in range(2) %}
+{# Each bill's own receipt, as many copies as set in Admin Settings, in the same print job (as from the Bills tab). #}
+{% for record in bills or [] %}{% for _ in range(bill_copies or 2) %}
 {% include "_bill_receipt.html" %}
 {% endfor %}{% endfor %}
 {% endblock %}

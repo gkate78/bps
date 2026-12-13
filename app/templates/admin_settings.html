@@ -84,6 +84,11 @@
                 </label>
             </div>
         </label>
+        <label>Copies of each bill's receipt
+            <select name="receipt_copies">
+                {% for n in range(1, 4) %}<option value="{{ n }}" {% if receipt_copies == n %}selected{% endif %}>{{ n }}</option>{% endfor %}
+            </select>
+        </label>
         <button type="submit" class="btn btn-primary">Save Business Details</button>
     </form>
 </section>

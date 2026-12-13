@@ -1,11 +1,12 @@
 """Late charge as a percent of the bill (a water district's 10%), and the penalty printed on the bill typed instead."""
-from datetime import date, timedelta
+from datetime import timedelta
+from app import clock
 
 from sqlmodel import Session, select
 
 from app.models import BillerRule, BillRecord
 
-TODAY = date.today()
+TODAY = clock.today()
 OVERDUE = (TODAY - timedelta(days=3)).isoformat()
 NOT_DUE = (TODAY + timedelta(days=3)).isoformat()
 

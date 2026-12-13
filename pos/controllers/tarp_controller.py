@@ -3,7 +3,8 @@ Design jobs: every sale with a TARPAULIN or ID PICTURE line becomes a job for th
 with the customer's specs typed at the register. The designer sees their own jobs and moves them through the steps;
 admins see all and can reassign them. (The table is still pos_tarp_jobs; tarpaulins came first.)
 """
-from datetime import date, datetime
+from datetime import date
+from app import clock
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -64,7 +65,7 @@ async def add_for_sale(db: AsyncSession, sale: PosSale, lines: list[PosSaleLine]
         return None
     settings = await get_settings(db)
     job = PosTarpJob(sale_id=sale.id, designer_user_id=settings.tarp_designer_user_id, specs=clean_specs(specs),
-                     created_at=sale.created_at or datetime.now())
+                     created_at=sale.created_at or clock.now())
     db.add(job)
     return job
 
@@ -111,7 +112,7 @@ async def list_jobs(db: AsyncSession, user: User, show: str = "open", designer_i
             "tarps": ", ".join(f"{l.service_name} {l.description or ''}".strip() + (f" × {l.qty}" if l.qty > 1 else "") for l in design),
             "others": ", ".join(f"{l.service_name} {l.description or ''}".strip() for l in sale_lines if l not in design),
             "designer": names.get(job.designer_user_id, "") if job.designer_user_id else "",
-            "late": bool(sale.promised_date and sale.promised_date < date.today() and job.status not in ("ready", "claimed")),
+            "late": bool(sale.promised_date and sale.promised_date < clock.today() and job.status not in ("ready", "claimed")),
         })
     if show == "open":
         # Soonest promised first; jobs without a date after, oldest first.
@@ -144,7 +145,7 @@ async def set_status(db: AsyncSession, job_id: int, status: str, user: User) -> 
         raise TarpError(f"{sale.sale_no} still has a balance of ₱{sale.balance_cents / 100:,.2f}. Collect it in Job orders first.")
     before = job.status
     job.status = status
-    job.updated_at = datetime.now()
+    job.updated_at = clock.now()
     job.claimed_at = job.updated_at if status == "claimed" else None
     db.add(job)
     add_audit(db, "tarp_job", job.id, "status", user.id, {"sale_no": sale.sale_no, "from": before, "to": status})
@@ -155,7 +156,7 @@ async def set_status(db: AsyncSession, job_id: int, status: str, user: User) -> 
 async def set_notes(db: AsyncSession, job_id: int, notes: str, user: User) -> PosTarpJob:
     job, sale = await _job_for(db, job_id, user)
     job.notes = " ".join((notes or "").split())[:500] or None
-    job.updated_at = datetime.now()
+    job.updated_at = clock.now()
     db.add(job)
     add_audit(db, "tarp_job", job.id, "notes", user.id, {"sale_no": sale.sale_no})
     await db.commit()
@@ -166,7 +167,7 @@ async def set_specs(db: AsyncSession, job_id: int, specs: str, user: User) -> Po
     """The customer's specs, corrected or added later (e.g. the customer called back)."""
     job, sale = await _job_for(db, job_id, user)
     job.specs = clean_specs(specs)
-    job.updated_at = datetime.now()
+    job.updated_at = clock.now()
     db.add(job)
     add_audit(db, "tarp_job", job.id, "specs", user.id, {"sale_no": sale.sale_no})
     await db.commit()
@@ -180,7 +181,7 @@ async def assign(db: AsyncSession, job_id: int, designer_id: Optional[int], user
     if designer_id and designer_id not in {u.id for u in await staff(db)}:
         raise TarpError("Choose a staff member")
     job.designer_user_id = designer_id or None
-    job.updated_at = datetime.now()
+    job.updated_at = clock.now()
     db.add(job)
     add_audit(db, "tarp_job", job.id, "assign", user.id, {"sale_no": sale.sale_no, "designer_user_id": job.designer_user_id})
     await db.commit()
@@ -194,7 +195,7 @@ async def assign_unassigned(db: AsyncSession, designer_id: int, user: User) -> i
         .where(PosTarpJob.designer_user_id.is_(None), PosTarpJob.status != "claimed", PosSale.status != "voided")
     )
     jobs = (await db.execute(query)).scalars().all()
-    now = datetime.now()
+    now = clock.now()
     for job in jobs:
         job.designer_user_id, job.updated_at = designer_id, now
         db.add(job)

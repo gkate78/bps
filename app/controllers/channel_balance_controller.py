@@ -3,6 +3,7 @@ Balances of the other payment channels (e.g. the shop's credit cards): a startin
 payment to a biller through the channel (amount + the channel's fee), plus replenishments and corrections.
 """
 from datetime import date, datetime, time
+from app import clock
 from typing import Optional
 
 from fastapi import HTTPException
@@ -86,8 +87,8 @@ def set_starting(channel: PaymentChannel, amount: float, as_of: Optional[date]) 
     if amount < 0:
         raise HTTPException(status_code=400, detail="The starting balance must not be negative")
     channel.starting_balance = round(float(amount), 2)
-    channel.balance_since = datetime.combine(as_of or date.today(), time.min)
-    channel.updated_at = datetime.utcnow()
+    channel.balance_since = datetime.combine(as_of or clock.today(), time.min)
+    channel.updated_at = clock.now()
 
 
 def add_entry(db: AsyncSession, channel: PaymentChannel, kind: str, amount: float, on: Optional[date],
@@ -101,7 +102,7 @@ def add_entry(db: AsyncSession, channel: PaymentChannel, kind: str, amount: floa
         raise HTTPException(status_code=400, detail="Enter the amount put back")
     if kind == "adjust" and not amount:
         raise HTTPException(status_code=400, detail="Enter the correction (+ or −)")
-    now = datetime.now()
+    now = clock.now()
     at = now if not on or on == now.date() else datetime.combine(on, time(12))
     if channel.balance_since and at < channel.balance_since:
         raise HTTPException(status_code=400, detail="That date is before the starting balance")
