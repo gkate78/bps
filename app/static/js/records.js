@@ -445,7 +445,7 @@ document.getElementById("smwdRefsBtn")?.addEventListener("click", async () => {
     smwd.body.innerHTML = "";
     smwd.apply.disabled = true;
     smwd.apply.textContent = "Checking SMWD…";
-    smwd.status.textContent = "Checking each pending bill on SMWD's Billing Inquiry… this can take a minute or two.";
+    smwd.status.textContent = "Checking the pending bills on SMWD's Billing Inquiry, 3 at a time… about a second per bill.";
     smwd.dialog.showModal();
     try {
         const response = await fetch(`/api/records/smwd/preview?${params}`, { method: "POST" });

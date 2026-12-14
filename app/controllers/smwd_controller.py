@@ -23,7 +23,8 @@ from app.models import BillRecord
 INQUIRY_URL = "https://smwdbulacan.gov.ph/?page_id=4971"
 BILLERS = ("STA MARIA WATER",)
 TIMEOUT_SECONDS = 20
-PAUSE_SECONDS = 0.5  # between lookups, so the site isn't flooded
+PAUSE_SECONDS = 0.5  # between one slot's lookups, so the site isn't flooded
+AT_ONCE = 3  # lookups in flight together: each takes about 2 s, so 30 bills take ~25 s instead of ~75 s
 MAX_BILLS = 100
 
 
@@ -119,13 +120,17 @@ async def preview(db: AsyncSession, bills: list[BillRecord], fetch=None) -> list
     fetch = fetch or lookup  # looked up when called, so tests can stand in for the site
     bills = [b for b in bills if is_smwd_biller(b.biller)][:MAX_BILLS]
     statements: dict[str, object] = {}
-    for index, account in enumerate(dict.fromkeys(b.account for b in bills)):
-        if index:
-            await asyncio.sleep(PAUSE_SECONDS)
-        try:
-            statements[account] = await fetch(account)
-        except SmwdError as exc:
-            statements[account] = exc
+    slots = asyncio.Semaphore(AT_ONCE)
+
+    async def look_up(account: str) -> None:
+        async with slots:
+            try:
+                statements[account] = await fetch(account)
+            except SmwdError as exc:
+                statements[account] = exc
+            await asyncio.sleep(PAUSE_SECONDS)  # this slot rests before its next lookup
+
+    await asyncio.gather(*(look_up(account) for account in dict.fromkeys(b.account for b in bills)))
 
     references = [s.reference for s in statements.values() if isinstance(s, Statement) and s.reference]
     used = {}

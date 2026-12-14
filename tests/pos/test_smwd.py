@@ -96,3 +96,28 @@ def test_preview_matches_and_apply(shop, fake_site):
     add(shop, "20140722010", 1075.10, "REF-CASH2", days_ago=1)
     again = {i["reference"]: i for i in client.post("/api/records/smwd/preview", params={"biller": "STA MARIA WATER"}).json()["items"]}
     assert again["REF-CASH2"]["reason"] == "Reference already on bill REF-CASH"
+
+
+def test_lookups_run_a_few_at_a_time(monkeypatch):
+    """Up to AT_ONCE accounts are looked up together (each takes about 2 s at SMWD), never more."""
+    import asyncio
+
+    in_flight, most = 0, 0
+
+    async def fetch(account):
+        nonlocal in_flight, most
+        in_flight += 1
+        most = max(most, in_flight)
+        await asyncio.sleep(0.05)
+        in_flight -= 1
+        return smwd.Statement("B", 500, 0, None, None, None)
+
+    monkeypatch.setattr(smwd, "PAUSE_SECONDS", 0)
+    when = TODAY - timedelta(days=1)
+    bills = [BillRecord(id=n, txn_datetime=datetime.combine(when, datetime.min.time()), txn_date=when,
+                        account=f"200000001{n:02d}", biller="STA MARIA WATER", customer_name="X", cp_number="",
+                        bill_amt=500, charge=15, total=515, cash=515, due_date=when, reference=f"REF-{n}")
+             for n in range(9)]
+    items = asyncio.run(smwd.preview(None, bills, fetch=fetch))
+    assert len(items) == 9 and all(i["reason"] == "No payment found at SMWD yet" for i in items)
+    assert most == smwd.AT_ONCE
