@@ -50,10 +50,10 @@ async def init_db() -> None:
 
     # The shop's name for the header on every page. (Bills fully paid in parts are marked Processed when the last
     # payment is saved; the one-time pass for the 11-29 balance rule left startup in DEC-110.)
-    from app.branding import load_shop_name
+    from app.branding import load_branding
 
     async with AsyncSessionLocal() as session:
-        await load_shop_name(session)
+        await load_branding(session)
 
 
 async def _pre_alembic_columns(conn) -> None:

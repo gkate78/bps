@@ -39,6 +39,7 @@
 <header class="app-header">
     <div class="app-bar">
         <a class="app-brand" href="{{ '/dashboard' if staff else '/auth/signin' }}">
+            {% if brand_logo_url() %}<img class="app-logo" src="{{ brand_logo_url() }}" alt="">{% else %}<img class="app-mark" src="{{ brand_mark_url() }}" alt="" width="32" height="32">{% endif %}
             <strong>{{ shop_name() }}</strong>
         </a>
         {% if u %}

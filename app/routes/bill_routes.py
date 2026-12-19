@@ -748,6 +748,11 @@ async def admin_database_page(
     query_sql = text(f"SELECT * FROM {selected_table}{order_sql} LIMIT :limit")
     data_rows = (await db.execute(query_sql, {"limit": limit})).fetchall()
     rows = [dict(row._mapping) for row in data_rows]
+    # Images (the shop's logo) are shown by their size, not dumped into the page.
+    for row in rows:
+        for name, value in row.items():
+            if isinstance(value, (bytes, bytearray, memoryview)):
+                row[name] = f"(image, {len(value):,} bytes)"
     # Shop register amounts are whole centavos (`total_cents`); show them in pesos (`total`).
     cents_columns = [name for name in display_columns if name.endswith("_cents")]
     if cents_columns:

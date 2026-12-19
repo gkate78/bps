@@ -9,9 +9,11 @@
 
     <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
 
-    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="{{ brand_icon_url() }}">
 
     <link rel="stylesheet" href="/static/vendor/dataTables-2.0.8.min.css">
+    <link rel="stylesheet" href="{{ '/static/css/theme.css' | v }}">
+    {{ brand_style() }}
     <link rel="stylesheet" href="{{ '/static/css/app.css' | v }}">
     <link rel="stylesheet" href="{{ '/static/css/shell.css' | v }}">
     {% block head %}{% endblock %}

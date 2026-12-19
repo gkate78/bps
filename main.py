@@ -11,6 +11,8 @@ from app.database import init_db
 from pos import pos_enabled, register_pos
 from app.routes.auth_routes import router as auth_router
 from app.routes.bill_routes import router as bills_router
+from app.routes.branding_routes import router as branding_router
+from app import branding
 
 
 @asynccontextmanager
@@ -43,6 +45,7 @@ app.add_middleware(SessionMiddleware, **session_kwargs)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 app.include_router(auth_router)
 app.include_router(bills_router)
+app.include_router(branding_router)
 # Shop register (pos/): on for the shop computer (run_local.sh sets POS_ENABLED=1), off online.
 if pos_enabled():
     register_pos(app)
@@ -50,8 +53,8 @@ if pos_enabled():
 
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon() -> RedirectResponse:
-    # Browsers request /favicon.ico by default; redirect to our SVG.
-    return RedirectResponse(url="/static/favicon.svg", status_code=307)
+    # Browsers request /favicon.ico by default; send them the shop's logo, or its initial mark.
+    return RedirectResponse(url=branding.icon_url(), status_code=307)
 
 
 @app.get("/", include_in_schema=False)

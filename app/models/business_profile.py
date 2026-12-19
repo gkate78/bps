@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
+from sqlalchemy import Column, LargeBinary
 from sqlmodel import Field, SQLModel
 from app import clock
 
@@ -30,6 +31,11 @@ class BusinessProfile(SQLModel, table=True):
     receipt_show_footer: bool = Field(default=True, nullable=False)
     # How many copies of each bill's receipt print (1 to 3), from the Bills side or with a sale (BPS-323).
     receipt_copies: int = Field(default=2, nullable=False)
+    # The shop's look (Settings → Business & bills → Look): brand colour like #f03612, and the logo image itself, kept in
+    # the database so the .db backups carry it. None: the default look, and the shop's initial instead of a logo.
+    brand_color: Optional[str] = Field(default=None, max_length=7)
+    logo_data: Optional[bytes] = Field(default=None, sa_column=Column(LargeBinary, nullable=True))
+    logo_mime: Optional[str] = Field(default=None, max_length=40)
 
     created_at: datetime = Field(default_factory=clock.now, nullable=False)
     updated_at: datetime = Field(default_factory=clock.now, nullable=False)

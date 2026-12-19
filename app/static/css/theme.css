@@ -1,0 +1,80 @@
+/* The shop's look, shared by every page (Bills pages and the register). Loaded first; app.css, pos.css and
+   shell.css use these names, so a colour is changed here once.
+
+   Colours come from the Ditto Digital PrintShop logo: red #f03612, yellow #ffed00, white and black.
+   The interface is neutral first, like the logo's white lettering; the red is the one action colour.
+   - Logo red is 4.0:1 on white, too light for text, so it is used only for shapes (the mark, the strip at the
+     top of the header). Buttons, links and the current page use the darker --primary (5.6:1 both ways).
+   - Danger is a deeper crimson and danger buttons are outlined, so they never look like a red Save button.
+   - Field edges use --line-input (3.4:1), the 3:1 a form field's edge needs; other borders are decoration.
+   The admin can set their own logo and colour in Settings (app/branding.py works the same names out from it).
+   Light only: tell the browser, so date pickers and selects don't turn dark under a dark system theme. */
+:root {
+    color-scheme: light;
+
+    /* The logo colour: shapes only (the strip on the header, the initial mark). */
+    --logo-red: #f03612;
+
+    --surface: #ffffff;
+    --surface-raised: #faf7f5;
+    --surface-sunken: #f2ece8;
+    --ink: #1f1b18;
+    --ink-muted: #5f5650;
+    --ink-subtle: #7a706a;
+    --line: #e7dfd9;
+    --line-input: #958a84;
+
+    --primary: #c62d0d;
+    --primary-hover: #9e230a;
+    --on-primary: #ffffff;
+    --primary-tint: #fdece7;
+    --primary-line: #f3c2b4;
+    --focus-ring: #c62d0d;
+    /* Busy-times heatmap (Insights), light to dark in the logo red's hue (OKLCH 32°). */
+    --heat-1: #fee0d9; --heat-2: #febbad; --heat-3: #fe8c76; --heat-4: #fe4e30;
+    --heat-5: #dd2a01; --heat-6: #ac1f02; --heat-7: #7d1200;
+
+    --danger: #a3161c;
+    --error-bg: #ffecec;
+    --error-fg: #9b1c1c;
+    --error-line: #f3b4b4;
+    --success-bg: #e9f9ee;
+    --success-fg: #1e6a33;
+    --success-line: #ccead3;
+    --warning-bg: #fff8e6;
+    --warning-fg: #8c5a03;
+    --warning-line: #f1d58f;
+    /* LOAD, CASH-IN, CASH-OUT and BILL on the register: a second colour so money services stand apart. */
+    --load: #7a3cff;
+    --load-bg: #f2ecff;
+    --load-line: #d9c9ff;
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+    --radius-pill: 999px;
+    --shadow-card: 0 1px 3px rgba(31, 27, 24, 0.08), 0 6px 18px rgba(31, 27, 24, 0.05);
+    --shadow-pop: 0 10px 24px rgba(31, 27, 24, 0.16);
+    --shadow-tab: 0 1px 3px rgba(31, 27, 24, 0.14);
+    --backdrop: rgba(31, 27, 24, 0.5);
+
+    /* Older names still used across the stylesheets, mapped onto the ones above. */
+    --bg: var(--surface-raised);
+    --panel: var(--surface);
+    --text: var(--ink);
+    --muted: var(--ink-muted);
+    --brand: var(--primary);
+    --brand-2: var(--focus-ring);
+    --border: var(--line);
+    --neutral-bg: var(--surface-sunken);
+    --neutral-fg: var(--ink);
+}
+
+:root { accent-color: var(--primary); }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* Plain links (a "Stock" link in a notice, say). :where() gives these no weight, so any link with its own class,
+   such as a link styled as a button (Add Record), keeps its own colour, also on hover. */
+:where(a) { color: var(--primary); }
+:where(a:hover) { color: var(--primary-hover); }
+/* Browsers grey out a select once it has a border; keep it white like the other fields. */
+select { background-color: var(--surface); color: var(--ink); }

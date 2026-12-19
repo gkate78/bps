@@ -93,6 +93,34 @@
     </form>
 </section>
 
+<section class="panel" id="look">
+    <div class="panel-head">
+        <h2>Look</h2>
+    </div>
+    <p class="look-intro">The logo and colour on every page and in the browser tab. Buttons and links use the colour darkened as far as needed to stay easy to read.</p>
+    <form method="post" action="/admin/settings/look" enctype="multipart/form-data" class="auth-form look-form">
+        <div class="look-current">
+            {% if brand_logo_url() %}
+            <img class="look-logo" src="{{ brand_logo_url() }}" alt="The current logo">
+            {% else %}
+            <img class="look-mark" src="{{ brand_mark_url() }}" alt="" width="48" height="48">
+            <span class="field-hint">No logo yet: the shop's initial is shown instead.</span>
+            {% endif %}
+        </div>
+        <label for="look_logo">{{ "Replace the logo" if brand_logo_url() else "Logo" }} <span class="field-hint">PNG, JPEG or WebP, under 1 MB. A square or wide image works best.</span></label>
+        <input id="look_logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp">
+        {% if brand_logo_url() %}
+        <label class="look-check"><input type="checkbox" name="remove_logo"> Remove the logo (show the shop's initial)</label>
+        {% endif %}
+        <label for="look_color">Brand colour <span class="field-hint">Usually the main colour of the logo.</span></label>
+        <input id="look_color" type="color" name="brand_color" value="{{ brand_color() }}">
+        {% if brand_has_custom_color() %}
+        <label class="look-check"><input type="checkbox" name="default_color"> Go back to the default colour</label>
+        {% endif %}
+        <button type="submit" class="btn btn-primary">Save Look</button>
+    </form>
+</section>
+
 <section class="panel">
     <div class="panel-head panel-head-actions">
         <h2>Biller Rules</h2>

@@ -5,8 +5,9 @@ const MEASURES = {
     service_income: { label: "Service income", money: true },
     bill_total: { label: "Bills paid", money: true },
 };
-// Sequential blue ramp (light -> dark) for the busy-times heatmap.
-const HEAT_RAMP = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"];
+// Sequential ramp (light -> dark) for the busy-times heatmap, in the shop's colour: --heat-1..7 from theme.css,
+// or worked out from the colour set in Settings (app/branding.py).
+const HEAT_RAMP = [1, 2, 3, 4, 5, 6, 7].map((i) => getComputedStyle(document.documentElement).getPropertyValue(`--heat-${i}`).trim());
 
 const els = {
     from: document.getElementById("insFrom"),

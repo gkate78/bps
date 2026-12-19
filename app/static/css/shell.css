@@ -1,17 +1,17 @@
 /* The header shared by every page (app/templates/_app_header.html) and page-wide basics.
-   Loaded after app.css and pos.css, which share these colour names. */
+   Loaded after app.css and pos.css; colours and sizes come from theme.css. */
 
 /* The page background reaches the bottom of the screen, however short the page. */
-html { min-height: 100%; background: #f4f6fb; }
+html { min-height: 100%; background: var(--bg); }
 body { min-height: 100vh; background-attachment: fixed; }
 
 .app-header {
     position: sticky;
     top: 0;
     z-index: 30;
-    background: rgba(255, 255, 255, 0.96);
-    border-bottom: 1px solid var(--border, #dbe2f1);
-    backdrop-filter: blur(6px);
+    background: var(--surface);
+    border-top: 4px solid var(--logo-red);
+    border-bottom: 1px solid var(--line);
 }
 .app-bar {
     display: flex;
@@ -23,33 +23,40 @@ body { min-height: 100vh; background-attachment: fixed; }
 }
 .app-brand {
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
     line-height: 1.1;
-    color: var(--text, #152036);
+    color: var(--ink);
     text-decoration: none;
     min-width: 0;
 }
+.app-brand img { display: block; flex: 0 0 auto; }
+.app-mark { width: 32px; height: 32px; }
+/* An uploaded logo keeps its shape: 40px tall, at most 160px wide. */
+.app-logo { height: 40px; width: auto; max-width: 160px; object-fit: contain; border-radius: var(--radius-sm); }
 .app-brand strong {
     font-family: "Space Grotesk", sans-serif;
-    font-size: 1.1rem;
+    font-size: 1.15rem;
+    font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.app-user { margin-left: auto; display: flex; align-items: center; gap: 0.9rem; color: var(--muted, #4b587c); white-space: nowrap; }
+.app-user { margin-left: auto; display: flex; align-items: center; gap: 0.9rem; color: var(--ink-muted); white-space: nowrap; }
 .app-user-form { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
 .app-backup, .app-signout {
     font: inherit;
     font-weight: 700;
     padding: 0.35rem 0.75rem;
-    border: 1px solid var(--border, #dbe2f1);
-    border-radius: 8px;
-    background: #fff;
-    color: var(--text, #152036);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--ink);
     cursor: pointer;
 }
-.app-backup:hover, .app-signout:hover { border-color: #b9c6e4; }
-.app-backup { color: var(--brand, #0048ff); border-color: #c9d6f5; background: #f4f7ff; }
+.app-backup:hover, .app-signout:hover { border-color: var(--line-input); }
+.app-backup { color: var(--primary); border-color: var(--primary-line); background: var(--primary-tint); }
+.app-backup:hover { border-color: var(--primary); }
 .app-backup:disabled { opacity: 0.6; cursor: wait; }
 
 /* Every page this person may open, as one row under the bar. */
@@ -64,14 +71,14 @@ body { min-height: 100vh; background-attachment: fixed; }
 .app-menu-user { display: none; }
 .app-menu a {
     padding: 0.55rem 0.7rem;
-    color: var(--muted, #4b587c);
+    color: var(--ink-muted);
     font-weight: 700;
     text-decoration: none;
     white-space: nowrap;
     border-bottom: 3px solid transparent;
 }
-.app-menu a:hover { color: var(--text, #152036); }
-.app-menu a.on { color: var(--brand, #0048ff); border-bottom-color: var(--brand, #0048ff); }
+.app-menu a:hover { color: var(--ink); border-bottom-color: var(--line); }
+.app-menu a.on { color: var(--primary); border-bottom-color: var(--primary); }
 
 .app-menu-btn {
     display: none;
@@ -80,10 +87,10 @@ body { min-height: 100vh; background-attachment: fixed; }
     font-weight: 700;
     min-height: 44px;
     padding: 0 1rem;
-    border: 1px solid var(--border, #dbe2f1);
-    border-radius: 10px;
-    background: #fff;
-    color: var(--text, #152036);
+    border: 1px solid var(--line-input);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--ink);
 }
 
 /* Page title and its own buttons (Bills pages), under the shared header. */
@@ -95,7 +102,7 @@ body { min-height: 100vh; background-attachment: fixed; }
     gap: 0.75rem 1rem;
 }
 .page-head h1 { margin: 0; font-family: "Space Grotesk", sans-serif; font-size: 1.45rem; }
-.page-head p { margin: 0.2rem 0 0; color: var(--muted, #4b587c); }
+.page-head p { margin: 0.2rem 0 0; color: var(--ink-muted); }
 .page-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .page-actions:empty { display: none; }
 
@@ -120,15 +127,15 @@ body { min-height: 100vh; background-attachment: fixed; }
         border-bottom: 0;
         border-radius: 10px;
     }
-    .app-menu a.on { background: #e5edff; }
+    .app-menu a.on { background: var(--primary-tint); }
     .app-menu-user {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
-        border-top: 1px solid var(--border, #dbe2f1);
+        border-top: 1px solid var(--line);
         padding-top: 0.75rem;
-        color: var(--muted, #4b587c);
+        color: var(--ink-muted);
     }
     .app-menu-user-actions { display: flex; gap: 0.5rem; }
     .app-menu-user-actions form { margin: 0; }
@@ -140,19 +147,20 @@ body { min-height: 100vh; background-attachment: fixed; }
 .page-wrap, .page { grid-template-columns: minmax(0, 1fr); }
 
 /* The two Settings tabs (app/templates/_settings_tabs.html). */
-.settings-tabs { display: flex; gap: 0.25rem; padding: 0.2rem; margin: 0 0 1rem; background: #eef2fa; border-radius: 10px; width: fit-content; max-width: 100%; }
+.settings-tabs { display: flex; gap: 0.25rem; padding: 0.2rem; margin: 0 0 1rem; background: var(--surface-sunken); border-radius: var(--radius-md); width: fit-content; max-width: 100%; }
 .settings-tabs a {
     min-height: 40px;
     display: flex;
     align-items: center;
     padding: 0 1rem;
     border-radius: 8px;
-    color: var(--muted, #4b587c);
+    color: var(--ink-muted);
     font-weight: 700;
     text-decoration: none;
     white-space: nowrap;
 }
-.settings-tabs a.on { background: #fff; color: var(--brand, #0048ff); box-shadow: 0 1px 3px rgba(6, 31, 68, 0.12); }
+.settings-tabs a:hover { color: var(--ink); }
+.settings-tabs a.on { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-tab); }
 .page-tabs { overflow-x: auto; scrollbar-width: none; }
 .page-tabs::-webkit-scrollbar { display: none; }
 .settings-title { margin: 0 0 0.75rem; font-family: "Space Grotesk", sans-serif; font-size: 1.45rem; }
