@@ -139,7 +139,7 @@ venv/bin/python -m pytest -q
 venv/bin/ruff check .        # lint: real mistakes only for now (pyproject.toml)
 scripts/smoke_test.sh        # starts the app on an empty data folder and checks it comes up
 ```
-**CI** (`.github/workflows/ci.yml`) runs all of these on every push to `main` or a `feature/` branch and on pull requests, with the locked packages, and checks the locks match the `.in` files and that the Docker image builds. It uses only made-up data.
+**CI** (`.github/workflows/ci.yml`) runs all of these on every push to `main` or a `feature/`, `fix/` or `chore/` branch and on pull requests, with the locked packages, and checks the locks match the `.in` files and that the Docker image builds. It uses only made-up data.
 Each test runs the app against its own temporary database (`tests/conftest.py`), on a fixed day and time (Wednesday 2026-11-18 10:00, the clock still ticking from there), so results don't depend on when they're run. To check day, month and year boundaries, run them on another day: `BPS_TEST_CLOCK="2026-12-31 10:00" venv/bin/python -m pytest -q` (CI does this for a month end, just after midnight, New Year's Eve and a leap day). Every date and time is read through `app/clock.py`, in the app and the tests: timestamps are stored as the shop's local time and days are cut on the shop's zone (`BPS_TIMEZONE`, default Asia/Manila), whatever zone the computer is set to (the online server runs on UTC). `tests/pos/test_time_zone.py` fails if anything reads the computer's clock directly. `tests/pos/test_schema.py` checks that a new database and a real old one (`tests/fixtures/schema_0001_baseline.sql`, table definitions only), once upgraded, both match the models exactly.
 
 ### Database changes (Alembic)

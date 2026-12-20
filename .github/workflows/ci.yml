@@ -4,7 +4,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "fix/**", "chore/**"]  # every branch name docs/WORKFLOW.md allows
   pull_request:
 
 permissions:
