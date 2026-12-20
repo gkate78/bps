@@ -53,9 +53,9 @@ def _render_signup(
     phone: str = "",
 ):
     return templates.TemplateResponse(
+        request,
         "signup.html",
         {
-            "request": request,
             "error": error,
             "first_name": first_name,
             "last_name": last_name,
@@ -71,9 +71,9 @@ def _render_signin(
     success: Optional[str] = None,
 ):
     return templates.TemplateResponse(
+        request,
         "signin.html",
         {
-            "request": request,
             "error": error,
             "success": success,
             "phone": phone,
@@ -94,9 +94,9 @@ def _render_signup_verify(
     success: Optional[str] = None,
 ):
     return templates.TemplateResponse(
+        request,
         "signup_verify.html",
         {
-            "request": request,
             "phone": phone,
             "masked_phone": _mask_phone(phone),
             "error": error,
@@ -112,9 +112,9 @@ def _render_pin_reset_request(
     phone: str = "",
 ):
     return templates.TemplateResponse(
+        request,
         "pin_reset_request.html",
         {
-            "request": request,
             "error": error,
             "success": success,
             "phone": phone,
@@ -129,9 +129,9 @@ def _render_pin_reset_verify(
     success: Optional[str] = None,
 ):
     return templates.TemplateResponse(
+        request,
         "pin_reset_verify.html",
         {
-            "request": request,
             "phone": phone,
             "masked_phone": _mask_phone(phone),
             "error": error,
@@ -167,9 +167,9 @@ def _render_admin_signup(
     receipt_footer: str = "",
 ):
     return templates.TemplateResponse(
+        request,
         "admin_signup.html",
         {
-            "request": request,
             "error": error,
             "first_name": first_name,
             "last_name": last_name,
@@ -1053,9 +1053,9 @@ async def customer_dashboard(
     bills = bills_result.scalars().all()
 
     return templates.TemplateResponse(
+        request,
         "customer_dashboard.html",
         {
-            "request": request,
             "current_user": current_user,
             "customer_profiles": customer_profiles,
             "account_options": account_options,

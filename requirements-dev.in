@@ -3,6 +3,6 @@
 -r requirements.in
 -c requirements.txt
 pytest
-httpx
+httpx2
 ruff
 freezegun

@@ -392,9 +392,9 @@ async def admin_records_page(
 
     billers = await get_distinct_billers(db)
     return templates.TemplateResponse(
+        request,
         "records.html",
         {
-            "request": request,
             "billers": billers,
             "biller_charges": await get_biller_charges(db),
             "biller_late_charges": await get_biller_late_charges(db),
@@ -459,9 +459,9 @@ async def admin_records_print(
         _sort_label(sort, sort_dir),
     ]
     return templates.TemplateResponse(
+        request,
         "records_print.html",
         {
-            "request": request,
             "rows": rows,
             "totals": totals,
             "scope": [part for part in scope if part] or ["All records"],
@@ -525,9 +525,9 @@ async def admin_records_payment_sheet(
                       "balance": balance / 100})
     profile = (await db.execute(select(BusinessProfile).order_by(BusinessProfile.id).limit(1))).scalar_one_or_none()
     return templates.TemplateResponse(
+        request,
         "records_payment_sheet.html",
         {
-            "request": request,
             "business": (profile.business_name if profile else "") or "",
             "phone": _sheet_phone(profile.business_phone if profile else ""),
             "biller": biller,
@@ -700,8 +700,9 @@ async def admin_reports_page(
         # With the register on, Reports is one page for bills and shop sales (the register's).
         return RedirectResponse(url="/pos/summary", status_code=303)
     return templates.TemplateResponse(
+        request,
         "reports.html",
-        {"request": request, "current_user": current_user},
+        {"current_user": current_user},
     )
 
 
@@ -764,9 +765,9 @@ async def admin_database_page(
         amount_columns = amount_columns + [name[: -len("_cents")] for name in cents_columns]
 
     return templates.TemplateResponse(
+        request,
         "admin_database.html",
         {
-            "request": request,
             "current_user": current_user,
             "table_options": DATABASE_VIEW_TABLES,
             "selected_table": selected_table,
@@ -802,8 +803,9 @@ async def admin_insights_page(
     if current_user.role != "admin" and not await is_business_owner(db, current_user.id):
         return RedirectResponse(url="/customer/dashboard", status_code=303)
     return templates.TemplateResponse(
+        request,
         "insights.html",
-        {"request": request, "current_user": current_user, "billers": await get_distinct_billers(db)},
+        {"current_user": current_user, "billers": await get_distinct_billers(db)},
     )
 
 
@@ -876,9 +878,9 @@ async def admin_settings_page(
     show_welcome_guide = request.query_params.get("welcome", "").strip() == "1"
     needs_biller_setup = not any(getattr(r, "is_active", False) for r in biller_rules)
     return templates.TemplateResponse(
+        request,
         "admin_settings.html",
         {
-            "request": request,
             "current_user": current_user,
             "business_profile": profile,
             "default_bayad_charge": _usual_bayad_charge(biller_rules),
@@ -1200,9 +1202,9 @@ async def channel_balances_page(
     from app.controllers import channel_balance_controller as cb
 
     return templates.TemplateResponse(
+        request,
         "channel_balances.html",
         {
-            "request": request,
             "current_user": current_user,
             "balances": await cb.balances(db),
             "today": clock.today().isoformat(),
@@ -1224,8 +1226,9 @@ async def card_reconciliation_page(
     data = await cr.build(db)
     selected = request.query_params.get("statement", "").strip()  # "<channel>:<period end>"
     return templates.TemplateResponse(
+        request,
         "card_reconciliation.html",
-        {"request": request, "current_user": current_user, "data": data, "selected": selected},
+        {"current_user": current_user, "data": data, "selected": selected},
     )
 
 
@@ -1599,9 +1602,9 @@ async def entry_form_page(
         db, current_user.id
     )
     return templates.TemplateResponse(
+        request,
         "entry_form.html",
         {
-            "request": request,
             "billers": billers,
             "biller_charges": await get_biller_charges(db),
             "biller_late_charges": await get_biller_late_charges(db),
@@ -1910,9 +1913,9 @@ async def _receipts_response(
     except ValueError:
         copies = receipt_copies(business_profile)
     return templates.TemplateResponse(
+        request,
         "receipt.html",
         {
-            "request": request,
             "records": records,
             "copies": min(max(copies, 1), MAX_RECEIPT_COPIES),
             "business_profile": business_profile,
