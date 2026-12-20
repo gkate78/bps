@@ -44,10 +44,11 @@
     --warning-bg: #fff8e6;
     --warning-fg: #8c5a03;
     --warning-line: #f1d58f;
-    /* LOAD, CASH-IN, CASH-OUT and BILL on the register: a second colour so money services stand apart. */
-    --load: #7a3cff;
-    --load-bg: #f2ecff;
-    --load-line: #d9c9ff;
+    /* LOAD, CASH-IN, CASH-OUT and BILL on the register: the shop's colour, tinted, so they stand apart from the
+       white service buttons and follow a colour set in Settings → Look. */
+    --load: var(--primary);
+    --load-bg: var(--primary-tint);
+    --load-line: var(--primary-line);
 
     --radius-sm: 6px;
     --radius-md: 10px;

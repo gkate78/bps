@@ -1027,14 +1027,15 @@ table tbody td {
 }
 
 .chart-bar {
-    fill: #2a78d6;
+    fill: var(--primary);
 }
 
-/* Income by source on Insights (stacked): bills' service charges, services, loads, GCash/Maya fees. */
-.chart-series-0 { fill: #8a63d2; background: #8a63d2; }
-.chart-series-1 { fill: #2a78d6; background: #2a78d6; }
-.chart-series-2 { fill: #e08a1e; background: #e08a1e; }
-.chart-series-3 { fill: #1f9e89; background: #1f9e89; }
+/* Income by source on Insights (stacked): bills' service charges, services, loads, GCash/Maya fees. Shades of the
+   shop's colour (the heatmap's darker steps; the lightest is about 3:1 on white), told apart by the white gaps and the legend. */
+.chart-series-0 { fill: var(--heat-7); background: var(--heat-7); }
+.chart-series-1 { fill: var(--heat-6); background: var(--heat-6); }
+.chart-series-2 { fill: var(--heat-5); background: var(--heat-5); }
+.chart-series-3 { fill: var(--heat-4); background: var(--heat-4); }
 
 .chart-gap {
     stroke: #fff;
