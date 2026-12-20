@@ -38,7 +38,13 @@ export DATABASE_DIR="$DATA_DIR"
 # Shop register (/pos) runs on the shop computer; set POS_ENABLED=0 in $DATA_DIR/.env to turn it off.
 export POS_ENABLED="${POS_ENABLED:-1}"
 
-"$PYTHON" scripts/backup_db.py --db "$DATA_DIR/bills_admin.db" --keep "${BPS_BACKUP_KEEP:-30}"
+BACKUP_OUT="$("$PYTHON" scripts/backup_db.py --db "$DATA_DIR/bills_admin.db" --keep "${BPS_BACKUP_KEEP:-30}")"
+echo "$BACKUP_OUT"
+BACKUP_FILE="$(sed -n 's/^Backup saved: //p' <<<"$BACKUP_OUT")"
+# Prove the copy just made can be restored (BPS-320). A bad copy warns but doesn't stop the shop opening.
+if [[ -n "$BACKUP_FILE" ]] && ! "$PYTHON" scripts/check_backup.py --db "$DATA_DIR/bills_admin.db" --backup "$BACKUP_FILE"; then
+    echo "WARNING: today's backup failed its restore check. See docs/recovery_runbook.md, \"Backup check failed\"." >&2
+fi
 
 if [[ "${1:-}" == "backup" ]]; then
     exit 0

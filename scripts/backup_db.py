@@ -19,7 +19,9 @@ def backup(db_path: Path, backup_dir: Path, keep: int) -> Path:
         dst.close()
         src.close()
 
-    backups = sorted(backup_dir.glob("bills_admin-*.db"))
+    # Only this script's own copies (bills_admin-<date>-<time>.db) count toward `keep`. "bills_admin-*.db" also matched
+    # Back up now and before-migration copies, whose names sort last, so a new start-up copy could delete itself.
+    backups = sorted(backup_dir.glob("bills_admin-[0-9]*.db"))
     for old in backups[:-keep] if keep > 0 else []:
         old.unlink()
     return target

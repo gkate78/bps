@@ -45,6 +45,12 @@ jobs:
       - name: App starts on an empty database
         run: scripts/smoke_test.sh python
 
+      - name: A backup of the demo data can be restored (BPS-320)
+        run: |
+          python scripts/make_demo_data.py --dir "$RUNNER_TEMP/demo" --force
+          python scripts/backup_db.py --db "$RUNNER_TEMP/demo/bills_admin.db"
+          python scripts/check_backup.py --db "$RUNNER_TEMP/demo/bills_admin.db"
+
   # The tests again on days where dates go wrong (tests/conftest.py fixes the clock; BPS-319).
   dates:
     runs-on: ubuntu-24.04
