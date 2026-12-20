@@ -30,9 +30,6 @@
     --primary-tint: #fdece7;
     --primary-line: #f3c2b4;
     --focus-ring: #c62d0d;
-    /* Busy-times heatmap (Insights), light to dark in the logo red's hue (OKLCH 32°). */
-    --heat-1: #fee0d9; --heat-2: #febbad; --heat-3: #fe8c76; --heat-4: #fe4e30;
-    --heat-5: #dd2a01; --heat-6: #ac1f02; --heat-7: #7d1200;
 
     --danger: #a3161c;
     --error-bg: #ffecec;

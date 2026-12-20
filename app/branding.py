@@ -6,7 +6,7 @@ The colour is the shop's brand colour, usually taken from its logo. Everything e
 stays readable whatever is picked (DEC-114, DEC-115):
 - the colour itself is used only for shapes (the strip on the header, the mark);
 - buttons, links and the current page use it darkened until it is 4.5:1 against white, both ways;
-- tints for selected items, and a light-to-dark ramp of the same hue for the busy-times heatmap.
+- tints for selected items and the register's money buttons. Charts keep their own colours (DEC-116).
 With no colour saved, theme.css's defaults apply (the Ditto Digital PrintShop look).
 """
 import hashlib
@@ -28,7 +28,6 @@ _LOGO_TYPES = (
 )
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 DEFAULT_COLOR = "#f03612"  # theme.css's --logo-red
-HEAT_LIGHTNESS = (0.93, 0.85, 0.76, 0.67, 0.58, 0.48, 0.38)
 
 _name = ""
 _color: Optional[str] = None
@@ -193,7 +192,6 @@ def palette(color: str) -> dict[str, str]:
     """theme.css's colour names, worked out from one brand colour."""
     color = color.lower()
     primary = _darken_until(color, 4.5)
-    L, C, H = _to_oklch(color)
     names = {
         "logo-red": color,
         "primary": primary,
@@ -202,8 +200,6 @@ def palette(color: str) -> dict[str, str]:
         "primary-tint": _mix_with_white(primary, 0.1),
         "primary-line": _mix_with_white(primary, 0.3),
     }
-    for i, lightness in enumerate(HEAT_LIGHTNESS, start=1):
-        names[f"heat-{i}"] = _oklch_hex(lightness, C, H)
     return names
 
 

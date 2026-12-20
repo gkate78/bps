@@ -22,9 +22,8 @@ def test_any_brand_colour_gives_readable_buttons_and_links(color):
     # White text on a button and coloured text on white both reach 4.5:1; hover is darker still.
     assert branding.contrast(names["primary"], "#ffffff") >= 4.5
     assert branding.contrast(names["primary-hover"], "#ffffff") >= 7.0
-    # The heatmap runs light to dark.
-    heat = [branding.contrast(names[f"heat-{i}"], "#ffffff") for i in range(1, 8)]
-    assert heat == sorted(heat)
+    # Charts keep their own colours (DEC-116): the colour doesn't reach the heatmap.
+    assert not any(name.startswith("heat-") for name in names)
 
 
 def test_the_default_look_until_the_admin_sets_one(shop):
