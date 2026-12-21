@@ -1169,6 +1169,18 @@
         return result;
     }
 
+    // What the buttons show for this user: text, icon, both, or the shop's setting (BPS-332). Saved with their sign-in.
+    $("myButtonLabels")?.addEventListener("change", async (event) => {
+        try {
+            const result = await postJson("/pos/api/me/button-labels", { labels: event.target.value });
+            const register = $("tab-shop");
+            register.classList.remove("labels-both", "labels-text", "labels-icon");
+            register.classList.add(`labels-${result.labels}`);
+        } catch (err) {
+            say(err.message, "error");
+        }
+    });
+
     $("parkSale").addEventListener("click", async () => {
         if (!saleInProgress()) return say("Nothing to park yet. Add an item first.", "error");
         try {

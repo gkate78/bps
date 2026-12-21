@@ -1,6 +1,10 @@
 {% extends "pos/base.html" %}
 {% block title %}Register{% endblock %}
 {% block content %}
+{# A Paid with choice's uploaded logo, or its emoji (BPS-333); hidden with the icons when the buttons show text only. #}
+{% macro pay_mark(key, emoji) -%}
+{% if key in pay_logos %}<img class="pay-icon pay-logo" src="/pos/pay-logo/{{ key }}?v={{ pay_logos[key] }}" alt="" aria-hidden="true">{% else %}<span class="pay-icon" aria-hidden="true">{{ emoji }}</span>{% endif %}
+{%- endmacro %}
 
 <div id="notice" class="alert" hidden></div>
 <script>window.POS_RIGHTS = {{ rights | list | tojson }};</script>
@@ -15,17 +19,27 @@
 </section>
 
 <!-- Shop sale: services and load, paid in cash -->
-<section id="tab-shop" class="register">
+<section id="tab-shop" class="register labels-{{ labels }}">
     <div class="panel">
-        <h2>Add to sale</h2>
+        <div class="panel-head-row">
+            <h2>Add to sale</h2>
+            <label class="muted small button-labels">Buttons
+                <select id="myButtonLabels" aria-label="What the buttons show, for you">
+                    <option value="" {{ 'selected' if not user.button_labels }}>Shop's ({{ label_styles[shop_labels] | lower }})</option>
+                    {% for value, name in label_styles.items() %}
+                    <option value="{{ value }}" {{ 'selected' if user.button_labels == value }}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+        </div>
         <div class="svc-grid">
             {% for s in services %}
-            <button type="button" class="svc-btn" data-service-id="{{ s.id }}" data-name="{{ s.name }}">{{ s.name }}</button>
+            <button type="button" class="svc-btn" data-service-id="{{ s.id }}" data-name="{{ s.name }}" title="{{ s.name }}"><span class="btn-text">{{ s.name }}</span><span class="svc-icon" aria-hidden="true">{{ icon_for(s) }}</span></button>
             {% endfor %}
-            {% if 'load' in rights %}<button type="button" class="svc-btn svc-load" data-load="1">LOAD</button>{% endif %}
-            {% if 'cash_in' in rights %}<button type="button" class="svc-btn svc-load" data-cashin="1">CASH-IN</button>{% endif %}
-            {% if 'cash_out' in rights %}<button type="button" class="svc-btn svc-load" data-cashout="1">CASH-OUT</button>{% endif %}
-            {% if 'bills' in rights %}<button type="button" class="svc-btn svc-load" data-bill="1">BILL</button>{% endif %}
+            {% if 'load' in rights %}<button type="button" class="svc-btn svc-load" data-load="1" title="LOAD"><span class="btn-text">LOAD</span><span class="svc-icon" aria-hidden="true">{{ button_icons.load }}</span></button>{% endif %}
+            {% if 'cash_in' in rights %}<button type="button" class="svc-btn svc-load" data-cashin="1" title="CASH-IN"><span class="btn-text">CASH-IN</span><span class="svc-icon" aria-hidden="true">{{ button_icons.cash_in }}</span></button>{% endif %}
+            {% if 'cash_out' in rights %}<button type="button" class="svc-btn svc-load" data-cashout="1" title="CASH-OUT"><span class="btn-text">CASH-OUT</span><span class="svc-icon" aria-hidden="true">{{ button_icons.cash_out }}</span></button>{% endif %}
+            {% if 'bills' in rights %}<button type="button" class="svc-btn svc-load" data-bill="1" title="BILL"><span class="btn-text">BILL</span><span class="svc-icon" aria-hidden="true">{{ button_icons.bill }}</span></button>{% endif %}
         </div>
 
         <form id="serviceEditor" class="editor" hidden autocomplete="off">
@@ -183,12 +197,12 @@
             <div class="field" id="payField">
                 <span class="field-label">Paid with</span>
                 <div class="choice big" id="payChoice">
-                    <label class="pill"><input type="radio" name="pay" value="cash" checked> Cash</label>
+                    <label class="pill" title="Cash"><input type="radio" name="pay" value="cash" checked> {{ pay_mark("cash", pay_icons.cash) }}<span class="btn-text">Cash</span></label>
                     {% for w in wallets %}
-                    <label class="pill"><input type="radio" name="pay" value="{{ w.id }}" data-name="{{ w.name }}"> {{ w.name }}</label>
+                    <label class="pill" title="{{ w.name }}"><input type="radio" name="pay" value="{{ w.id }}" data-name="{{ w.name }}"> {{ pay_mark("wallet-" ~ w.id, wallet_emoji(w)) }}<span class="btn-text">{{ w.name }}</span></label>
                     {% endfor %}
-                    <label class="pill"><input type="radio" name="pay" value="bank:BDO" data-name="BDO"> BDO</label>
-                    <label class="pill"><input type="radio" name="pay" value="bank:BPI" data-name="BPI"> BPI</label>
+                    <label class="pill" title="BDO"><input type="radio" name="pay" value="bank:BDO" data-name="BDO"> {{ pay_mark("bank-BDO", pay_icons.bank) }}<span class="btn-text">BDO</span></label>
+                    <label class="pill" title="BPI"><input type="radio" name="pay" value="bank:BPI" data-name="BPI"> {{ pay_mark("bank-BPI", pay_icons.bank) }}<span class="btn-text">BPI</span></label>
                 </div>
             </div>
             <div id="cashInRefs" class="stack" hidden></div>

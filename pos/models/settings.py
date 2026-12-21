@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
+from sqlalchemy import Column, LargeBinary
 from sqlmodel import Field, SQLModel
 from app import clock
 
@@ -29,6 +30,8 @@ class PosSettings(SQLModel, table=True):
     promo_round_cents: int = Field(default=1_000, nullable=False)
     # End of day: the usual cash the drawer starts with (filled in, can be changed per day).
     default_starting_cash_cents: int = Field(default=0, nullable=False)
+    # What the register's buttons show: both, text or icon (pos/icons.py); each user may change it for themselves.
+    button_labels: str = Field(default="both", max_length=8, nullable=False)
     # Google Sheets backup (pos/controllers/gsheets_controller.py): the Apps Script link and its password.
     gsheets_url: Optional[str] = Field(default=None, max_length=500)
     gsheets_password: Optional[str] = Field(default=None, max_length=64)
@@ -67,6 +70,7 @@ class PosService(SQLModel, table=True):
     name: str = Field(max_length=60, unique=True)
     sort_order: int = Field(default=0, nullable=False)
     is_active: bool = Field(default=True, nullable=False)
+    icon: Optional[str] = Field(default=None, max_length=16)  # emoji from pos/icons.py; empty = guessed from the name
 
 
 class PosServiceItem(SQLModel, table=True):
@@ -107,3 +111,19 @@ class PosWallet(SQLModel, table=True):
     is_active: bool = Field(default=True, nullable=False)
     # Discount the app gives on loads, in basis points (200 = 2%: a ₱99 load costs ₱97.02).
     load_discount_bp: int = Field(default=0, nullable=False)
+
+
+class PosPayLogo(SQLModel, table=True):
+    """
+    A logo for one Paid with choice on the register (BPS-333), uploaded by the admin in Register settings and kept in
+    the database so the .db backups carry it. key: cash, bank-BDO, bank-BPI or wallet-<id>. Choices without one show
+    their emoji (pos/icons.py).
+    """
+
+    __tablename__ = "pos_pay_logos"
+
+    key: str = Field(primary_key=True, max_length=40)
+    data: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
+    mime: str = Field(max_length=40)
+    version: str = Field(max_length=16)  # part of the image's hash: a new upload gets a new URL
+    updated_at: datetime = Field(default_factory=clock.now, nullable=False)

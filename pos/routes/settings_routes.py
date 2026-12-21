@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Form, Request
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import delete, select
@@ -17,7 +19,9 @@ from pos.controllers.settings_controller import (
 )
 from pos.database import get_db
 from pos.fees import FeeError, FeeSchedule, validate_schedule
-from pos.models import PosFeeBracket, PosNetwork, PosService, PosServiceItem, PosWallet
+from pos.models import PosFeeBracket, PosNetwork, PosPayLogo, PosService, PosServiceItem, PosWallet
+from app import branding, clock
+from pos import icons, pay_logos
 from pos.money import MoneyError, to_cents
 from pos.templating import templates
 
@@ -60,6 +64,8 @@ async def settings_page(request: Request, user: User = Depends(page_admin), db: 
             "service_items": await _service_items(db),
             "networks": await list_networks(db),
             "wallets": await list_wallets(db),
+            "pay_choices": pay_logos.choices(await list_wallets(db)),
+            "pay_logos": await pay_logos.versions(db),
             "staff": await tarp.staff(db),
             "gsheets_script": gsheets.script_text(await _gsheets_password(db)),
             "message": flash.get("message"),
@@ -73,6 +79,7 @@ async def save_business(
     request: Request,
     receipt_footer: str = Form(""),
     default_starting_cash: str = Form(""),
+    button_labels: str = Form(icons.DEFAULT_STYLE),
     user: User = Depends(page_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -81,11 +88,14 @@ async def save_business(
         starting = to_cents(default_starting_cash or "0", field="Starting cash")
     except MoneyError as exc:
         return _back(request, error=str(exc), anchor="business")
+    if button_labels not in icons.LABEL_STYLES:
+        return _back(request, error="Choose what the buttons show", anchor="business")
     s = await get_settings(db)
     s.receipt_footer = clean_text(receipt_footer, 255) or ""
     s.default_starting_cash_cents = starting
+    s.button_labels = button_labels
     db.add(s)
-    add_audit(db, "settings", 1, "update_register", user.id)
+    add_audit(db, "settings", 1, "update_register", user.id, {"button_labels": button_labels})
     await db.commit()
     return _back(request, message="Saved", anchor="business")
 
@@ -345,6 +355,66 @@ async def toggle_service_item(
     add_audit(db, "service_item", item.id, "enable" if item.is_active else "disable", user.id)
     await db.commit()
     return _back(request, message=f"{item.name} {'shown' if item.is_active else 'hidden'}", anchor="service-items")
+
+
+@router.post("/pay-logos/{key}", include_in_schema=False)
+async def save_pay_logo(
+    request: Request,
+    key: str,
+    logo: Optional[UploadFile] = File(None),
+    remove: Optional[str] = Form(None),
+    user: User = Depends(page_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """A logo for one Paid with choice (BPS-333): PNG, JPEG or WebP under 1 MB, checked by its first bytes as the shop's
+    logo is (SVG refused). Remove goes back to the emoji."""
+    choice = next((c for c in pay_logos.choices(await list_wallets(db)) if c["key"] == key), None)
+    if choice is None:
+        return _back(request, error="Not found", anchor="pay-logos")
+    existing = await db.get(PosPayLogo, key)
+    if remove is not None:
+        if existing:
+            await db.delete(existing)
+            add_audit(db, "pay_logo", 0, "remove", user.id, {"key": key})
+            await db.commit()
+        return _back(request, message=f"{choice['name']}: back to {choice['emoji']}", anchor="pay-logos")
+    if logo is None or not logo.filename:
+        return _back(request, error="Choose an image first", anchor="pay-logos")
+    data = await logo.read(branding.LOGO_MAX_BYTES + 1)
+    if len(data) > branding.LOGO_MAX_BYTES:
+        return _back(request, error="The logo is too big: use an image under 1 MB", anchor="pay-logos")
+    mime = branding.logo_type(data)
+    if mime is None:
+        return _back(request, error="The logo must be a PNG, JPEG or WebP image", anchor="pay-logos")
+    row = existing or PosPayLogo(key=key, data=data, mime=mime, version="")
+    row.data, row.mime, row.version, row.updated_at = data, mime, pay_logos.version_of(data), clock.now()
+    db.add(row)
+    add_audit(db, "pay_logo", 0, "upload", user.id, {"key": key, "bytes": len(data), "mime": mime})
+    await db.commit()
+    return _back(request, message=f"{choice['name']}: logo saved", anchor="pay-logos")
+
+
+@router.post("/services/{item_id}/icon", include_in_schema=False)
+async def set_service_icon(
+    request: Request,
+    item_id: int,
+    icon: str = Form(""),
+    user: User = Depends(page_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """The emoji under a service's button: one from pos/icons.py, or empty for the guess from its name (BPS-331)."""
+    chosen = icon.strip() or None
+    if chosen is not None and chosen not in icons.ICONS:
+        return _back(request, error="Choose an icon from the list", anchor="services")
+    item = (await db.execute(select(PosService).where(PosService.id == item_id))).scalar_one_or_none()
+    if not item:
+        return _back(request, error="Not found", anchor="services")
+    old = item.icon
+    item.icon = chosen
+    db.add(item)
+    add_audit(db, "services", item.id, "icon", user.id, {"from": old, "to": chosen})
+    await db.commit()
+    return _back(request, message=f"{item.name}: {icons.icon_for(item)} {'chosen' if chosen else 'from the name'}", anchor="services")
 
 
 @router.post("/{list_name}", include_in_schema=False)

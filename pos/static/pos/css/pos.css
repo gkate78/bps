@@ -103,6 +103,26 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     cursor: pointer;
     padding: 0.5rem;
 }
+.svc-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; }
+/* Emoji under the label (BPS-331): the colour emoji font, not bold, the same on light and selected buttons. */
+.svc-icon, .svc-icon-chip { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; font-weight: 400; line-height: 1; }
+.svc-icon { font-size: 1.6rem; }
+/* What the register's buttons show (BPS-332): .labels-both, .labels-text or .labels-icon on the register. */
+.pay-icon { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; font-weight: 400; margin-right: 0.25rem; }
+.labels-text .svc-icon, .labels-text .pay-icon { display: none; }
+/* Icon only hides the big buttons' names; Paid with keeps them, since banks and same-kind accounts share an icon. */
+.labels-icon .svc-btn .btn-text {  /* hidden on screen, still read out and shown as the hover title */
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.labels-icon .svc-icon { font-size: 2rem; }
+.button-labels select { width: auto; padding: 0.2rem 0.4rem; }
+/* Uploaded Paid with logos (BPS-333): the emoji's size, kept in proportion. */
+img.pay-logo { height: 1.4em; width: auto; max-width: 3.5em; object-fit: contain; vertical-align: middle; border-radius: 4px; }
+.pay-logo-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.pay-logo-list li { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.pay-logo-list strong { min-width: 7rem; }
+.pay-logo-preview { width: 2rem; height: 2rem; object-fit: contain; display: inline-flex; align-items: center; justify-content: center; }
+.svc-icon-chip { font-size: 1.1rem; margin-right: 0.15rem; }
 .svc-btn:hover { border-color: var(--primary); }
 .svc-btn.on { background: var(--brand); color: #fff; border-color: var(--brand); }
 .svc-load { background: var(--load-bg); color: var(--load); border-color: var(--load-line); }
@@ -327,6 +347,7 @@ textarea.code { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 @media (max-width: 560px) {
     .svc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
     .svc-btn { min-height: 52px; font-size: 0.85rem; padding: 0.25rem; }
+    .svc-icon { font-size: 1.25rem; }
 }
 
 /* Reports: quick date ranges, breakdown table, bills not paid to the biller yet. */

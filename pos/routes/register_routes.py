@@ -5,7 +5,8 @@ from app import clock
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -13,6 +14,8 @@ from pos.auth_adapter import User, get_current_user, page_admin, page_user, pin_
 from app.auth import is_business_owner
 from app import rights
 from app.controllers.bill_controller import double_payment_reminders, get_distinct_billers, open_statement, statement_left
+from app.models import UserAccount
+from pos import icons, pay_logos
 from pos.controllers import bill_checkout_controller as bills
 from pos.controllers import draft_controller as drafts
 from pos.controllers import parked_controller as parked
@@ -22,7 +25,7 @@ from pos.controllers import suggest_controller as suggest
 from pos.controllers.settings_controller import get_fee_schedule, get_settings, receipt_business, list_networks, list_services, list_wallets
 from pos.database import get_db
 from pos.fees import FeeError, load_cost, quote_load, quote_personal_load, quote_personal_wallet, quote_wallet
-from pos.models import PosWallet
+from pos.models import PosPayLogo, PosWallet
 from pos.money import MoneyError, to_cents
 from pos.schemas import BalancePaymentIn, BillsCheckoutIn, JobStatusIn, ParkIn, SaleIn, VoidIn, WalletTxnIn
 from pos.templating import templates
@@ -42,6 +45,7 @@ def _bad_request(exc: Exception) -> HTTPException:
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
 async def register_page(request: Request, user: User = Depends(page_user), db: AsyncSession = Depends(get_db)):
+    shop_labels = icons.label_style((await get_settings(db)).button_labels)
     return templates.TemplateResponse(
         request,
         "pos/register.html",
@@ -56,8 +60,43 @@ async def register_page(request: Request, user: User = Depends(page_user), db: A
             "bills_personal": user.role == "admin" or await is_business_owner(db, user.id),
             "low_stock": await stock_controller.low_stock(db),
             "rights": await rights.rights_for(db, user),
+            "shop_labels": shop_labels,
+            "labels": icons.label_style(shop_labels, user.button_labels),
+            "pay_logos": await pay_logos.versions(db),
         },
     )
+
+
+@router.get("/pay-logo/{key}", include_in_schema=False)
+async def pay_logo(key: str, _: User = Depends(page_user), db: AsyncSession = Depends(get_db)) -> Response:
+    """An uploaded Paid with logo (BPS-333). The register's URL carries its version, so it can be cached for good."""
+    row = await db.get(PosPayLogo, key)
+    if row is None:
+        return Response(status_code=404)
+    return Response(content=row.data, media_type=row.mime,
+                    headers={"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"})
+
+
+class ButtonLabelsIn(BaseModel):
+    labels: str = ""  # both, text, icon, or empty for the shop's setting
+
+
+@router.post("/api/me/button-labels")
+async def set_my_button_labels(
+    payload: ButtonLabelsIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """What the register's buttons show for this user; empty follows the shop's setting (BPS-332)."""
+    chosen = payload.labels.strip() or None
+    if chosen is not None and chosen not in icons.LABEL_STYLES:
+        raise HTTPException(status_code=400, detail="Choose text, icon or both")
+    account = await db.get(UserAccount, user.id)
+    account.button_labels = chosen
+    db.add(account)
+    await db.commit()
+    shop = icons.label_style((await get_settings(db)).button_labels)
+    return {"labels": icons.label_style(shop, chosen), "own": chosen}
 
 
 @router.get("/api/quote/load")
