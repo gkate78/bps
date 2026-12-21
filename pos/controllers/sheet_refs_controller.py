@@ -70,12 +70,16 @@ def _call(url: str, payload: dict) -> dict:
         raise
 
 
-async def read_rows(db: AsyncSession) -> list[dict]:
+async def read_rows(db: AsyncSession) -> tuple[list[dict], list[dict]]:
+    """The rows to check, and the rows the sheet skipped because STATUS holds something BPS didn't write there
+    (a script from before 12-21 doesn't send those: then none)."""
     url, password = await _connection(db)
     answer = await asyncio.to_thread(_call, url, {"action": "read_references", "password": password})
     if "references" not in answer:
         raise gsheets.BackupError(UPDATE_SCRIPT)
-    return list(answer["references"])[:MAX_ROWS]
+    skipped = [{"row": s.get("row"), "bps_reference": clean(s.get("bps_reference")).upper(), "status": clean(s.get("status"))}
+               for s in list(answer.get("skipped") or [])[:MAX_ROWS]]
+    return list(answer["references"])[:MAX_ROWS], skipped
 
 
 async def mark_rows(db: AsyncSession, marks: list[dict]) -> int:

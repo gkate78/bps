@@ -16,7 +16,7 @@ def add(shop, ref, paid_ref=None, account="1980595543"):
                         due_date=TODAY, reference=ref, payment_reference=paid_ref))
 
 
-def fake_sheet(monkeypatch, rows, old_script=False):
+def fake_sheet(monkeypatch, rows, old_script=False, skipped=None):
     calls = []
 
     def post_table(url, payload):
@@ -24,7 +24,10 @@ def fake_sheet(monkeypatch, rows, old_script=False):
         if old_script and payload.get("action"):
             raise gsheets.BackupError("The link didn't answer like the BPS script. Check it's deployed as a Web app with access 'Anyone'.")
         if payload.get("action") == "read_references":
-            return {"ok": True, "references": rows}
+            answer = {"ok": True, "references": rows}
+            if skipped is not None:  # the 12-21 script also sends the rows it skipped
+                answer["skipped"] = skipped
+            return answer
         if payload.get("action") == "mark_references":
             return {"ok": True, "marked": len(payload["marks"])}
         return {"ok": True, "rows": len(payload["rows"])}
@@ -109,6 +112,25 @@ def test_duplicate_rows_and_an_old_script(shop, monkeypatch):
     fake_sheet(monkeypatch, [], old_script=True)
     r = shop.client.post("/api/records/sheet-references/preview")
     assert r.status_code == 400 and "Update the script" in r.json()["detail"]
+
+
+def test_rows_with_something_else_in_status_are_reported_not_ignored(shop, monkeypatch):
+    # The channel typed one column too far (in STATUS): the sheet skips the row, and BPS says which and why.
+    add(shop, "REF-A")
+    add(shop, "REF-B")
+    fake_sheet(monkeypatch, [row(3, "REF-B", "R2", "GCASH")],
+               skipped=[{"row": 2, "bps_reference": "ref-a ", "status": "CC_SAMPLE"}])
+    connect(shop)
+    data = shop.client.post("/api/records/sheet-references/preview").json()
+    assert data["skipped"] == [{"row": 2, "bps_reference": "REF-A", "status": "CC_SAMPLE"}]
+    assert [i["row"] for i in data["items"]] == [3]  # the good row is still offered
+
+    fake_sheet(monkeypatch, [row(3, "REF-B", "R2")])  # a script from before 12-21 doesn't send skipped rows
+    assert shop.client.post("/api/records/sheet-references/preview").json()["skipped"] == []
+
+    script = gsheets.script_text("pw")
+    assert "skipped: skippedReferences(book)" in script and "BPS_STATUS" in script
+    assert "sheetRefsSkippedHtml" in shop.client.get("/static/js/records.js").text
 
 
 def test_needs_the_sheet_link_and_a_marking_failure_keeps_the_references(shop, monkeypatch):

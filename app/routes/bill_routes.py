@@ -641,10 +641,10 @@ async def sheet_references_preview(
     """The rows typed in the Google Sheet's PAYMENT REFERENCES tab, each checked against its bill. Nothing is saved."""
     gsheets, sheet_refs = _sheet_refs()
     try:
-        rows = await sheet_refs.read_rows(db)
+        rows, skipped = await sheet_refs.read_rows(db)
     except gsheets.BackupError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return {"items": await sheet_refs.preview(db, rows), "limit": sheet_refs.MAX_ROWS}
+    return {"items": await sheet_refs.preview(db, rows), "skipped": skipped, "limit": sheet_refs.MAX_ROWS}
 
 
 @router.post("/api/records/sheet-references/apply")

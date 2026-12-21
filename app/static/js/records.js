@@ -518,6 +518,14 @@ function renderSheetRefs() {
         .join("") || '<tr><td colspan="8">No new rows in the PAYMENT REFERENCES tab.</td></tr>';
     updateSheetRefsApply();
 }
+// Rows the sheet skipped because STATUS holds something BPS didn't write there (often the channel, one column too far).
+function sheetRefsSkippedHtml(skipped) {
+    if (!skipped.length) return "";
+    const shown = skipped.slice(0, 5).map((s) => `row ${s.row} (${s.status})`).join(", ");
+    const more = skipped.length > 5 ? ` and ${skipped.length - 5} more` : "";
+    const n = skipped.length === 1 ? "1 row was" : `${skipped.length} rows were`;
+    return `<strong>⚠ ${n} skipped: STATUS has something BPS didn't write there: ${escapeText(shown)}${more}. STATUS is for BPS's DONE; put the channel in CHANNEL, clear STATUS, then try again.</strong><br>`;
+}
 function sheetRefsChecked() {
     return Array.from(sheetRefs.body.querySelectorAll("[data-sheet-ref]:checked")).map((el) => sheetRefs.items[Number(el.dataset.sheetRef)]);
 }
@@ -542,9 +550,10 @@ document.getElementById("sheetRefsBtn")?.addEventListener("click", async () => {
         if (!response.ok) throw new Error(data.detail || "Couldn't read the Google Sheet");
         sheetRefs.items = data.items || [];
         const ready = sheetRefs.items.filter((i) => i.state === "ready").length;
-        sheetRefs.status.textContent = sheetRefs.items.length
+        const found = sheetRefs.items.length
             ? `${ready} of ${sheetRefs.items.length} new row${sheetRefs.items.length === 1 ? "" : "s"} ready. Ready ones are checked; nothing is saved until you apply. Applied rows are marked DONE in the sheet.`
             : "No new references. In the Google Sheet's PAYMENT REFERENCES tab (it lists the pending bills after each backup), type the payment reference and channel beside each bill; rows marked DONE are skipped.";
+        sheetRefs.status.innerHTML = sheetRefsSkippedHtml(data.skipped || []) + escapeText(found);
         renderSheetRefs();
     } catch (err) {
         sheetRefs.status.textContent = err.message;

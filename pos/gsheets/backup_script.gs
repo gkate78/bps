@@ -19,7 +19,7 @@ function doPost(e) {
   lock.waitLock(60000);
   try {
     const book = SpreadsheetApp.getActiveSpreadsheet();
-    if (body.action === "read_references") return reply({ ok: true, references: readReferences(book) });
+    if (body.action === "read_references") return reply({ ok: true, references: readReferences(book), skipped: skippedReferences(book) });
     if (body.action === "mark_references") return reply({ ok: true, marked: markReferences(book, body.marks || []) });
     if (body.action === "pending_references") return reply({ ok: true, rows: writePending(book, body.rows || [], body.sent_at) });
     if (body.tab === REFS_TAB) return reply({ ok: false, error: "That tab is for typing references" });
@@ -77,11 +77,22 @@ function referenceRows(sheet) {
   }));
 }
 
+// STATUS values BPS writes itself (DONE <date>, ALREADY IN BPS, NOT PENDING IN BPS).
+const BPS_STATUS = /^(DONE|ALREADY|NOT PENDING)/i;
+
 // Rows with a payment reference typed and no STATUS yet.
 function readReferences(book) {
   return referenceRows(referencesTab(book))
     .filter((r) => r.payment_reference && !r.status)
     .map((r) => ({ row: r.row, bps_reference: r.bps_reference, payment_reference: r.payment_reference, channel: r.channel, status: "" }));
+}
+
+// Rows skipped because STATUS holds something BPS didn't write (e.g. a channel typed one column too far), so BPS
+// can say so instead of "no new references".
+function skippedReferences(book) {
+  return referenceRows(referencesTab(book))
+    .filter((r) => r.status && !BPS_STATUS.test(r.status))
+    .map((r) => ({ row: r.row, bps_reference: r.bps_reference, status: r.status }));
 }
 
 // marks: [{ row, bps_reference, status }] → STATUS, only where the row still has that BPS reference
@@ -134,6 +145,10 @@ function writePending(book, pending, sentAt) {
   if (values.length > 1) sheet.getRange(2, 4, values.length - 1, 1).setNumberFormat("#,##0.00");
   sheet.getRange(1, 1, values.length, width).setValues(values);
   sheet.getRange(1, 1, 1, width).setFontWeight("bold");
+  // STATUS is BPS's column: grey, with a note on its header, so the channel goes in CHANNEL.
+  sheet.getRange(1, width, sheet.getMaxRows(), 1).setBackground("#e8e8e8");
+  sheet.getRange(1, width).setNote("Filled by BPS (DONE once a reference is applied). Type the channel in CHANNEL, " +
+    "not here: BPS skips a row with anything else in STATUS.");
   sheet.setFrozenRows(1);
   note(book, REFS_TAB, pending.length, sentAt);
   return pending.length;
