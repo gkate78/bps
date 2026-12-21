@@ -247,20 +247,22 @@
         They're listed as settlement channels in Bills records and in End of day.
         <a href="/admin/channel-balances">Balances</a>: set a starting balance and record replenishments to see what's left.</p>
     <div class="table-scroll">
-        <table class="display users-grid" style="width:100%;">
+        <table class="display users-grid channels-grid" style="width:100%;">
             <thead>
                 <tr><th>Code</th><th>Name</th><th class="amount-cell">Fee per payment</th><th>Active</th><th></th></tr>
             </thead>
             <tbody>
+                {# One control per column; each belongs to its row's form through form="…" (a form can't span cells). #}
                 {% for c in payment_channels %}
+                {% set fid = "channel-" ~ loop.index %}
                 <tr>
-                    <td>{{ c.code }}</td>
-                    <td colspan="4">
-                        <form method="post" action="/admin/settings/payment-channels" class="inline-form">
+                    <td><strong>{{ c.code }}</strong></td>
+                    <td><input form="{{ fid }}" type="text" name="name" value="{{ c.name }}" maxlength="60" placeholder="Name" aria-label="Name of {{ c.code }}"></td>
+                    <td class="amount-cell"><input form="{{ fid }}" type="number" name="fee" value="{{ '%.2f' % c.fee }}" min="0" step="0.01" aria-label="Fee per payment for {{ c.code }}"></td>
+                    <td><label class="inline-check"><input form="{{ fid }}" type="checkbox" name="is_active" value="1" {{ 'checked' if c.is_active }}> Active</label></td>
+                    <td>
+                        <form id="{{ fid }}" method="post" action="/admin/settings/payment-channels" class="inline-action">
                             <input type="hidden" name="code" value="{{ c.code }}">
-                            <input type="text" name="name" value="{{ c.name }}" maxlength="60" placeholder="Name" aria-label="Name">
-                            <input type="number" name="fee" value="{{ '%.2f' % c.fee }}" min="0" step="0.01" aria-label="Fee per payment">
-                            <label class="inline-check"><input type="checkbox" name="is_active" value="1" {{ 'checked' if c.is_active }}> Active</label>
                             <button type="submit" class="btn btn-secondary">Save</button>
                         </form>
                     </td>
@@ -271,10 +273,10 @@
             </tbody>
         </table>
     </div>
-    <form method="post" action="/admin/settings/payment-channels" class="inline-form" style="margin-top:0.8rem;">
+    <form method="post" action="/admin/settings/payment-channels" class="channel-add">
         <input type="text" name="code" maxlength="32" placeholder="Code, e.g. CC_SHOP" required aria-label="Code">
         <input type="text" name="name" maxlength="60" placeholder="Name (optional)" aria-label="Name">
-        <input type="number" name="fee" min="0" step="0.01" value="0" aria-label="Fee per payment">
+        <input type="number" name="fee" min="0" step="0.01" value="0" placeholder="Fee" aria-label="Fee per payment">
         <input type="hidden" name="is_active" value="1">
         <button type="submit" class="btn btn-primary">Add Channel</button>
     </form>

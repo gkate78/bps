@@ -1438,3 +1438,20 @@ table tbody td {
 .look-form input[type="color"] { width: 4.5rem; height: 2.75rem; padding: 0.2rem; background: var(--surface); cursor: pointer; }
 .auth-form .look-check { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; }
 .look-check input { width: auto; margin: 0; }
+
+/* Settings → Other Payment Channels: one control per column, and the add row on one line (wraps on a phone). */
+.channels-grid td { vertical-align: middle; }
+.channels-grid input[type="text"] { width: 100%; min-width: 8rem; }
+.channels-grid input[type="number"] { width: 7rem; text-align: right; }
+.channels-grid .inline-check { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; font-weight: 400; }
+.channels-grid .inline-check input { width: auto; margin: 0; }
+.channel-add { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1fr) 7rem auto; gap: 0.6rem; align-items: center; margin-top: 0.8rem; }
+@media (max-width: 640px) {
+    .channel-add { grid-template-columns: 1fr 1fr; }
+    /* Each channel a small card: code, then name; fee, Active and Save on one line. */
+    .channels-grid thead { display: none; }
+    .channels-grid tr { display: grid; grid-template-columns: 1fr auto auto; gap: 0.4rem; align-items: center; padding: 0.5rem 0; }
+    .channels-grid td { display: block; padding: 0; border: 0; }
+    .channels-grid td:nth-child(1), .channels-grid td:nth-child(2) { grid-column: 1 / -1; }
+    .channels-grid input[type="number"] { width: 100%; }
+}
