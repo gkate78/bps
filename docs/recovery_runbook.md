@@ -39,8 +39,9 @@ venv/bin/python scripts/check_backup.py --db ~/bps-data/bills_admin.db --backup 
 ls -lt ~/bps-data/backups | head -15                                                        # what's there, newest first
 ```
 
-It copies the backup to a temporary folder, runs SQLite's integrity check, runs the app's own migrations on the
-copy and checks the result matches today's code, then compares row counts with the live database. It never
+It copies the backup to a temporary folder, runs SQLite's integrity check, starts the app on the copy (as it
+would after a restore: tables and columns a backup from before 11-29 lacks, then the migrations) and checks the
+result matches today's code, then compares row counts with the live database. It never
 changes the backup or the live database. It ends with **RESTORABLE** or **NOT RESTORABLE**; a **WARN** line means
 the live database has fewer rows than the backup in some table (see [Data is wrong](#data-is-wrong)).
 

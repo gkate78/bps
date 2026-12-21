@@ -1,5 +1,5 @@
 """Backups proven restorable (BPS-320): scripts/check_backup.py copies a backup to a temporary folder, checks it, runs
-the app's migrations on the copy and compares row counts with the live database, never changing either."""
+the app on the copy and compares row counts with the live database, never changing either."""
 import hashlib
 import os
 import sqlite3
@@ -10,6 +10,10 @@ from app import clock
 from app.models import BillRecord
 from scripts import check_backup
 from scripts.backup_db import backup
+
+BASELINE_SCHEMA = Path(__file__).resolve().parents[1] / "fixtures" / "schema_0001_baseline.sql"
+# Tables the shop's database didn't have yet in mid-November, before Alembic took over the schema (11-29).
+ADDED_LATER = ("payment_channel_entries", "payment_channels", "bill_payments", "pos_tarp_jobs")
 
 
 def bill(account: str) -> BillRecord:
@@ -114,7 +118,34 @@ def test_a_backup_from_newer_code_cant_be_opened_by_this_code(shop, tmp_path, ca
         conn.execute("UPDATE alembic_version SET version_num = '9999_from_newer_code'")
 
     assert check_backup.check(copy, live) is False
-    assert "FAIL  migrations on the copy (9999_from_newer_code)" in capsys.readouterr().out
+    assert "FAIL  starting the app on the copy (9999_from_newer_code)" in capsys.readouterr().out
+
+
+def a_backup_from_before_alembic(path: Path) -> Path:
+    """The 11-29 tables without the ones added in November and with no migration history: a mid-November backup."""
+    with sqlite3.connect(path) as conn:
+        conn.executescript(BASELINE_SCHEMA.read_text())
+        for table in ADDED_LATER:
+            conn.execute(f"DROP TABLE {table}")
+        required = [(name, kind) for _, name, kind, notnull, default, pk in conn.execute("PRAGMA table_info(bill_records)")
+                    if notnull and default is None and not pk]
+        values = [clock.today().isoformat() if "DATE" in kind.upper() else 0 if kind.upper() in ("INTEGER", "FLOAT", "BOOLEAN")
+                  else "SAMPLE" for _, kind in required]
+        conn.execute(f"INSERT INTO bill_records ({', '.join(n for n, _ in required)}) VALUES ({', '.join('?' * len(required))})",
+                     values)
+    return path
+
+
+def test_a_backup_from_before_alembic_is_restorable(tmp_path, capsys):
+    # The app adds the missing tables and columns at start-up and then runs the migrations; running the migrations
+    # alone left these backups "NOT RESTORABLE" although the app opens them.
+    old = a_backup_from_before_alembic(tmp_path / "bills_admin-before-cleanup-20261118-081000.db")
+    before = digest(old)
+
+    assert check_backup.check(old, None) is True
+    out = capsys.readouterr().out
+    assert "from None to" in out and "matches the models" in out and out.rstrip().endswith("RESTORABLE")
+    assert digest(old) == before
 
 
 def test_fewer_rows_live_than_in_the_backup_is_a_warning(shop, tmp_path, capsys):

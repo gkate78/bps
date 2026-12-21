@@ -3,8 +3,9 @@
 Prove a database backup can be restored (BPS-320): copy it to a temporary folder and check the copy.
 
 1. SQLite's own integrity check finds no damage.
-2. The app's migrations bring the copy up to the newest version, as they would on a restore, and the result
-   matches the app's models exactly (so today's code can open it).
+2. The app starts on the copy, as it would after a restore (its own start-up in a separate process: tables and
+   columns a database from before 11-29 lacks, then the migrations), and the result matches the app's models
+   exactly (so today's code can open it).
 3. Row counts, backup next to live: the live database normally has as many rows or more. Fewer is shown as a
    warning, not a failure: deleting a bill is allowed, losing a day of sales is not.
 
@@ -15,12 +16,28 @@ folder that is removed afterwards. Exit code 0: restorable; 1: not; 2: nothing t
     venv/bin/python scripts/check_backup.py --db ~/bps-data/bills_admin.db --backup FILE  # a chosen one
 """
 import argparse
+import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+# The app's start-up (main.lifespan: bills, then the register), run in a child process whose DATABASE_DIR is the
+# temporary folder, so it opens the copy exactly as it would open a restored database.
+START_APP = """
+import asyncio
+import main
+
+async def start():
+    async with main.lifespan(main.app):
+        pass
+
+asyncio.run(start())
+"""
 
 # Tables worth naming when the live database has fewer rows than the backup: the money and the work.
 KEY_TABLES = ("bill_records", "bill_payments", "pos_sales", "pos_sale_lines", "pos_wallet_txns", "pos_day_closes",
@@ -74,8 +91,20 @@ def version(path: Path) -> str | None:
         conn.close()
 
 
+def start_app(path: Path) -> None:
+    """Start the app (bills and register) on the copy, then stop it. Migrations alone aren't enough: a database from
+    before Alembic (11-29) also needs the tables and columns the app adds at start-up before the baseline."""
+    if path.name != "bills_admin.db":
+        raise ValueError(f"the copy must be named bills_admin.db, not {path.name}")
+    env = {**os.environ, "DATABASE_DIR": str(path.parent), "POS_ENABLED": "1"}
+    result = subprocess.run([sys.executable, "-c", START_APP], cwd=ROOT, env=env, capture_output=True, text=True)
+    if result.returncode != 0:
+        last = (result.stderr or result.stdout).strip().splitlines()[-1:] or ["no output"]
+        raise RuntimeError(f"the app didn't start on the copy: {last[0]}")
+
+
 def upgrade_and_compare(path: Path) -> list:
-    """Run the app's own startup migrations on the copy, then compare it with the models (as tests/pos/test_schema.py)."""
+    """Start the app on the copy, then compare it with the models (as tests/pos/test_schema.py)."""
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext
     from sqlalchemy import create_engine
@@ -83,10 +112,9 @@ def upgrade_and_compare(path: Path) -> list:
 
     import app.models  # noqa: F401  (all tables on SQLModel.metadata)
     import pos.models  # noqa: F401
-    from app.migrate import database_state, run_migrations
 
+    start_app(path)
     url = f"sqlite:///{path}"
-    run_migrations(url, str(path), database_state(url))
     engine = create_engine(url)
     try:
         with engine.connect() as conn:
@@ -123,7 +151,7 @@ def _check(backup: Path, live: Path | None) -> bool:
         try:
             differences = upgrade_and_compare(copy)
         except Exception as exc:  # any failure here means today's code can't open the restored database
-            print(f"FAIL  migrations on the copy ({before}): {exc}")
+            print(f"FAIL  starting the app on the copy ({before}): {exc}")
             return False
         after = version(copy)
         moved = f"from {before} to {after}" if before != after else f"already at {after}"

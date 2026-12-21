@@ -164,7 +164,8 @@ async def _pre_alembic_columns(conn) -> None:
     if "system_charge_bayad" not in biller_col_names:
         await conn.execute(text("ALTER TABLE biller_rules ADD COLUMN system_charge_bayad FLOAT NOT NULL DEFAULT 0"))
     channel_cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(payment_channels)"))).fetchall()}
-    if "starting_balance" not in channel_cols:
+    # A table made just now by create_all already has starting_balance_cents (the form after 0002): don't add the old one.
+    if "starting_balance" not in channel_cols and "starting_balance_cents" not in channel_cols:
         await conn.execute(text("ALTER TABLE payment_channels ADD COLUMN starting_balance FLOAT"))
     if "balance_since" not in channel_cols:
         await conn.execute(text("ALTER TABLE payment_channels ADD COLUMN balance_since DATETIME"))

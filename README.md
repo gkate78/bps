@@ -94,7 +94,7 @@ Keep real data separate from development so code changes and test imports never 
 - Data lives in `~/bps-data/` (override with `BPS_DATA_DIR`): `bills_admin.db`, `.env` (generated with a random `SESSION_SECRET`), and `backups/` (last 30 kept, set `BPS_BACKUP_KEEP` to change).
 - For development, run `POS_ENABLED=1 uvicorn main:app --reload --port 8001` and open `http://localhost:8001`; it uses the throwaway `bills_admin.db` in the project folder.
 - `PORT` changes the port, e.g. `PORT=8002 ./scripts/run_local.sh`.
-- Each start checks the backup it just made (`scripts/check_backup.py`: SQLite's integrity check, then the app's migrations on a copy, then row counts against the live database) and warns if it couldn't be restored; BPS starts either way.
+- Each start checks the backup it just made (`scripts/check_backup.py`: SQLite's integrity check, then the app started on a copy, then row counts against the live database) and warns if it couldn't be restored; BPS starts either way.
 - To restore a backup, or for anything else that breaks, follow [docs/recovery_runbook.md](docs/recovery_runbook.md): it sets the current database and its journal file aside first, so nothing is lost by a restore.
 - New model columns reach existing databases through an Alembic revision (see Database changes below), never a step in `app/database.py`.
 
@@ -115,7 +115,7 @@ Run from the project root with `venv/bin/python`. Data-changing scripts are dry 
 | Script | Purpose |
 |---|---|
 | `scripts/backup_db.py --db <path>` | Consistent SQLite backup (used by `run_local.sh`) |
-| `scripts/check_backup.py --db <path> [--backup <file>]` | Proves a backup can be restored, reading only: integrity check and the app's migrations on a temporary copy, row counts against the live database; the newest backup unless `--backup` names one (used by `run_local.sh` and CI) |
+| `scripts/check_backup.py --db <path> [--backup <file>]` | Proves a backup can be restored, reading only: integrity check and the app started on a temporary copy, row counts against the live database; the newest backup unless `--backup` names one (used by `run_local.sh` and CI) |
 | `scripts/repair_txn_times.py --db <path>` | Restore time of day on records imported before DATE values with times were kept |
 | `scripts/clean_phone_numbers.py --db <path>` | Normalize stored phone numbers (blank `NA`, restore dropped leading 0) and fill customers' missing phones |
 | `scripts/apply_file_amounts.py --db <path>` | Put the import file's own amounts back on records imported before file amounts were kept, flagging differences for review |
