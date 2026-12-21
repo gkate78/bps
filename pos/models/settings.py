@@ -113,14 +113,14 @@ class PosWallet(SQLModel, table=True):
     load_discount_bp: int = Field(default=0, nullable=False)
 
 
-class PosPayLogo(SQLModel, table=True):
+class PosButtonImage(SQLModel, table=True):
     """
-    A logo for one Paid with choice on the register (BPS-333), uploaded by the admin in Register settings and kept in
-    the database so the .db backups carry it. key: cash, bank-BDO, bank-BPI or wallet-<id>. Choices without one show
-    their emoji (pos/icons.py).
+    A picture for a register button, uploaded by the admin in Register settings and kept in the database so the .db
+    backups carry it: a Paid with logo (BPS-333; key cash, bank-BDO, bank-BPI or wallet-<id>) or a service's own icon
+    (BPS-337; key service-<id>). Buttons without one show their emoji (pos/icons.py).
     """
 
-    __tablename__ = "pos_pay_logos"
+    __tablename__ = "pos_button_images"
 
     key: str = Field(primary_key=True, max_length=40)
     data: bytes = Field(sa_column=Column(LargeBinary, nullable=False))

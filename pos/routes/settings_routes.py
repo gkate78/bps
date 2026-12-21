@@ -19,9 +19,9 @@ from pos.controllers.settings_controller import (
 )
 from pos.database import get_db
 from pos.fees import FeeError, FeeSchedule, validate_schedule
-from pos.models import PosFeeBracket, PosNetwork, PosPayLogo, PosService, PosServiceItem, PosWallet
+from pos.models import PosFeeBracket, PosButtonImage, PosNetwork, PosService, PosServiceItem, PosWallet
 from app import branding, clock
-from pos import icons, pay_logos
+from pos import button_images, icons
 from pos.money import MoneyError, to_cents
 from pos.templating import templates
 
@@ -64,8 +64,8 @@ async def settings_page(request: Request, user: User = Depends(page_admin), db: 
             "service_items": await _service_items(db),
             "networks": await list_networks(db),
             "wallets": await list_wallets(db),
-            "pay_choices": pay_logos.choices(await list_wallets(db)),
-            "pay_logos": await pay_logos.versions(db),
+            "pay_choices": button_images.choices(await list_wallets(db)),
+            "button_images": await button_images.versions(db),
             "staff": await tarp.staff(db),
             "gsheets_script": gsheets.script_text(await _gsheets_password(db)),
             "message": flash.get("message"),
@@ -357,8 +357,8 @@ async def toggle_service_item(
     return _back(request, message=f"{item.name} {'shown' if item.is_active else 'hidden'}", anchor="service-items")
 
 
-@router.post("/pay-logos/{key}", include_in_schema=False)
-async def save_pay_logo(
+@router.post("/images/{key}", include_in_schema=False)
+async def save_button_image(
     request: Request,
     key: str,
     logo: Optional[UploadFile] = File(None),
@@ -366,32 +366,35 @@ async def save_pay_logo(
     user: User = Depends(page_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """A logo for one Paid with choice (BPS-333): PNG, JPEG or WebP under 1 MB, checked by its first bytes as the shop's
-    logo is (SVG refused). Remove goes back to the emoji."""
-    choice = next((c for c in pay_logos.choices(await list_wallets(db)) if c["key"] == key), None)
-    if choice is None:
+    """A picture for a register button: a Paid with logo (BPS-333) or a service's own icon (BPS-337). PNG, JPEG or WebP
+    under 1 MB, checked by its first bytes as the shop's logo is (SVG refused). Remove goes back to the emoji."""
+    targets = {c["key"]: (c["name"], c["emoji"], "pay-logos") for c in button_images.choices(await list_wallets(db))}
+    for service in await list_services(db):
+        targets[button_images.service_key(service.id)] = (service.name, icons.icon_for(service), "services")
+    if key not in targets:
         return _back(request, error="Not found", anchor="pay-logos")
-    existing = await db.get(PosPayLogo, key)
+    name, emoji, anchor = targets[key]
+    existing = await db.get(PosButtonImage, key)
     if remove is not None:
         if existing:
             await db.delete(existing)
-            add_audit(db, "pay_logo", 0, "remove", user.id, {"key": key})
+            add_audit(db, "button_image", 0, "remove", user.id, {"key": key})
             await db.commit()
-        return _back(request, message=f"{choice['name']}: back to {choice['emoji']}", anchor="pay-logos")
+        return _back(request, message=f"{name}: back to {emoji}", anchor=anchor)
     if logo is None or not logo.filename:
-        return _back(request, error="Choose an image first", anchor="pay-logos")
+        return _back(request, error="Choose an image first", anchor=anchor)
     data = await logo.read(branding.LOGO_MAX_BYTES + 1)
     if len(data) > branding.LOGO_MAX_BYTES:
-        return _back(request, error="The logo is too big: use an image under 1 MB", anchor="pay-logos")
+        return _back(request, error="The picture is too big: use an image under 1 MB", anchor=anchor)
     mime = branding.logo_type(data)
     if mime is None:
-        return _back(request, error="The logo must be a PNG, JPEG or WebP image", anchor="pay-logos")
-    row = existing or PosPayLogo(key=key, data=data, mime=mime, version="")
-    row.data, row.mime, row.version, row.updated_at = data, mime, pay_logos.version_of(data), clock.now()
+        return _back(request, error="The picture must be a PNG, JPEG or WebP image", anchor=anchor)
+    row = existing or PosButtonImage(key=key, data=data, mime=mime, version="")
+    row.data, row.mime, row.version, row.updated_at = data, mime, button_images.version_of(data), clock.now()
     db.add(row)
-    add_audit(db, "pay_logo", 0, "upload", user.id, {"key": key, "bytes": len(data), "mime": mime})
+    add_audit(db, "button_image", 0, "upload", user.id, {"key": key, "bytes": len(data), "mime": mime})
     await db.commit()
-    return _back(request, message=f"{choice['name']}: logo saved", anchor="pay-logos")
+    return _back(request, message=f"{name}: picture saved", anchor=anchor)
 
 
 @router.post("/services/{item_id}/icon", include_in_schema=False)

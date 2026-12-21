@@ -15,7 +15,7 @@ from app.auth import is_business_owner
 from app import rights
 from app.controllers.bill_controller import double_payment_reminders, get_distinct_billers, open_statement, statement_left
 from app.models import UserAccount
-from pos import icons, pay_logos
+from pos import button_images, icons
 from pos.controllers import bill_checkout_controller as bills
 from pos.controllers import draft_controller as drafts
 from pos.controllers import parked_controller as parked
@@ -25,7 +25,7 @@ from pos.controllers import suggest_controller as suggest
 from pos.controllers.settings_controller import get_fee_schedule, get_settings, receipt_business, list_networks, list_services, list_wallets
 from pos.database import get_db
 from pos.fees import FeeError, load_cost, quote_load, quote_personal_load, quote_personal_wallet, quote_wallet
-from pos.models import PosPayLogo, PosWallet
+from pos.models import PosButtonImage, PosWallet
 from pos.money import MoneyError, to_cents
 from pos.schemas import BalancePaymentIn, BillsCheckoutIn, JobStatusIn, ParkIn, SaleIn, VoidIn, WalletTxnIn
 from pos.templating import templates
@@ -62,15 +62,16 @@ async def register_page(request: Request, user: User = Depends(page_user), db: A
             "rights": await rights.rights_for(db, user),
             "shop_labels": shop_labels,
             "labels": icons.label_style(shop_labels, user.button_labels),
-            "pay_logos": await pay_logos.versions(db),
+            "button_images": await button_images.versions(db),
         },
     )
 
 
-@router.get("/pay-logo/{key}", include_in_schema=False)
-async def pay_logo(key: str, _: User = Depends(page_user), db: AsyncSession = Depends(get_db)) -> Response:
-    """An uploaded Paid with logo (BPS-333). The register's URL carries its version, so it can be cached for good."""
-    row = await db.get(PosPayLogo, key)
+@router.get("/button-image/{key}", include_in_schema=False)
+async def button_image(key: str, _: User = Depends(page_user), db: AsyncSession = Depends(get_db)) -> Response:
+    """An uploaded button picture: a Paid with logo or a service's icon (BPS-333, BPS-337). The register's URL carries
+    its version, so it can be cached for good."""
+    row = await db.get(PosButtonImage, key)
     if row is None:
         return Response(status_code=404)
     return Response(content=row.data, media_type=row.mime,

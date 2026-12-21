@@ -104,39 +104,79 @@ SAMPLE_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
 
 def test_paid_with_logos_upload_show_and_remove(shop):
-    from pos.models import PosPayLogo, PosWallet
+    from pos.models import PosButtonImage, PosWallet
 
     with Session(shop.engine) as s:
         wallet = s.exec(select(PosWallet)).first()
     key = f"wallet-{wallet.id}"
-    r = shop.client.post(f"/pos/settings/pay-logos/{key}", files={"logo": ("logo.png", SAMPLE_PNG, "image/png")},
+    r = shop.client.post(f"/pos/settings/images/{key}", files={"logo": ("logo.png", SAMPLE_PNG, "image/png")},
                          follow_redirects=False)
     assert r.status_code == 303
     page = shop.client.get("/pos").text
-    assert f'<img class="pay-icon pay-logo" src="/pos/pay-logo/{key}?v=' in page
+    assert f'<img class="pay-icon pay-logo" src="/pos/button-image/{key}?v=' in page
     assert '<span class="pay-icon" aria-hidden="true">💵</span><span class="btn-text">Cash</span>' in page  # no logo: emoji
-    served = shop.client.get(f"/pos/pay-logo/{key}")
+    served = shop.client.get(f"/pos/button-image/{key}")
     assert served.content == SAMPLE_PNG and served.headers["content-type"] == "image/png"
     assert "nosniff" in served.headers["x-content-type-options"]
-    assert f'src="/pos/pay-logo/{key}?v=' in shop.client.get("/pos/settings").text
+    assert f'src="/pos/button-image/{key}?v=' in shop.client.get("/pos/settings").text
 
     svg = b'<svg xmlns="http://www.w3.org/2000/svg"></svg>'
     for bad in (("logo.svg", svg, "image/svg+xml"), ("big.png", SAMPLE_PNG + b"\x00" * (1024 * 1024), "image/png")):
-        shop.client.post("/pos/settings/pay-logos/bank-BDO", files={"logo": bad})
-    shop.client.post("/pos/settings/pay-logos/wallet-99999", files={"logo": ("x.png", SAMPLE_PNG, "image/png")})
-    shop.client.post("/pos/settings/pay-logos/anything", files={"logo": ("x.png", SAMPLE_PNG, "image/png")})
+        shop.client.post("/pos/settings/images/bank-BDO", files={"logo": bad})
+    shop.client.post("/pos/settings/images/wallet-99999", files={"logo": ("x.png", SAMPLE_PNG, "image/png")})
+    shop.client.post("/pos/settings/images/anything", files={"logo": ("x.png", SAMPLE_PNG, "image/png")})
     with Session(shop.engine) as s:
-        assert [row.key for row in s.exec(select(PosPayLogo)).all()] == [key]  # SVG, too big and unknown keys refused
+        assert [row.key for row in s.exec(select(PosButtonImage)).all()] == [key]  # SVG, too big and unknown keys refused
 
-    shop.client.post(f"/pos/settings/pay-logos/{key}", data={"remove": "1"})
-    assert shop.client.get(f"/pos/pay-logo/{key}").status_code == 404
-    assert f"/pos/pay-logo/{key}" not in shop.client.get("/pos").text
+    shop.client.post(f"/pos/settings/images/{key}", data={"remove": "1"})
+    assert shop.client.get(f"/pos/button-image/{key}").status_code == 404
+    assert f"/pos/button-image/{key}" not in shop.client.get("/pos").text
 
 
 def test_encoders_see_logos_but_cant_upload_them(shop):
-    shop.client.post("/pos/settings/pay-logos/cash", files={"logo": ("logo.png", SAMPLE_PNG, "image/png")})
+    shop.client.post("/pos/settings/images/cash", files={"logo": ("logo.png", SAMPLE_PNG, "image/png")})
     shop.add_user(ENCODER_PHONE, ENCODER_PIN, "encoder", "ENCODER")
     shop.sign_in(ENCODER_PHONE, ENCODER_PIN)
-    assert shop.client.get("/pos/pay-logo/cash").content == SAMPLE_PNG
-    shop.client.post("/pos/settings/pay-logos/cash", data={"remove": "1"})
-    assert shop.client.get("/pos/pay-logo/cash").status_code == 200  # still there
+    assert shop.client.get("/pos/button-image/cash").content == SAMPLE_PNG
+    shop.client.post("/pos/settings/images/cash", data={"remove": "1"})
+    assert shop.client.get("/pos/button-image/cash").status_code == 200  # still there
+
+
+def test_a_service_can_use_its_own_picture(shop):
+    from pos.models import PosButtonImage
+
+    printing = service(shop, "PRINTING")
+    key = f"service-{printing.id}"
+    r = shop.client.post(f"/pos/settings/images/{key}", files={"logo": ("printer.png", SAMPLE_PNG, "image/png")},
+                         follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("#services")
+    page = shop.client.get("/pos").text
+    assert f'<span class="btn-text">PRINTING</span><img class="svc-icon svc-img" src="/pos/button-image/{key}?v=' in page
+    assert shop.client.get(f"/pos/button-image/{key}").content == SAMPLE_PNG
+    assert f'src="/pos/button-image/{key}?v=' in shop.client.get("/pos/settings").text
+    shop.client.post("/pos/settings/images/service-99999", files={"logo": ("x.png", SAMPLE_PNG, "image/png")})
+    with Session(shop.engine) as s:
+        assert [row.key for row in s.exec(select(PosButtonImage)).all()] == [key]  # unknown services refused
+
+    shop.client.post(f"/pos/settings/images/{key}", data={"remove": "1"})
+    assert '<span class="btn-text">PRINTING</span><span class="svc-icon" aria-hidden="true">🖨️</span>' in shop.client.get("/pos").text
+
+
+def test_logos_uploaded_before_0012_are_kept(tmp_path, monkeypatch):
+    # 0011 kept the Paid with logos in pos_pay_logos; 0012 moves them to pos_button_images with the service pictures.
+    import sqlite3
+
+    from tests.pos.test_schema import start_app
+
+    db = tmp_path / "bills_admin.db"
+    start_app(db, monkeypatch)  # a new database, at the newest version
+    with sqlite3.connect(db) as conn:  # wound back to how 0011 left it, with one logo uploaded
+        conn.execute("ALTER TABLE pos_button_images RENAME TO pos_pay_logos")
+        conn.execute("INSERT INTO pos_pay_logos (key, data, mime, version, updated_at) VALUES "
+                     "('bank-BDO', ?, 'image/png', 'v1', '2026-12-21 10:00:00')", (SAMPLE_PNG,))
+        conn.execute("UPDATE alembic_version SET version_num = '0011_button_icons'")
+    start_app(db, monkeypatch)
+    with sqlite3.connect(db) as conn:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        rows = conn.execute("SELECT key, version FROM pos_button_images").fetchall()
+    assert "pos_pay_logos" not in tables and rows == [("bank-BDO", "v1")]

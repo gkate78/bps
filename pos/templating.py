@@ -7,7 +7,7 @@ from jinja2 import ChoiceLoader, FileSystemLoader
 from app import branding
 from app.rights import has_right
 from app.static_version import add_version_filter
-from pos import icons, pay_logos
+from pos import button_images, icons
 from pos.money import fmt, peso
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -24,7 +24,7 @@ templates.env.globals["icon_for"] = icons.icon_for
 templates.env.globals["button_icons"] = icons.FIXED
 templates.env.globals["service_icons"] = icons.ICONS
 templates.env.globals["wallet_icon"] = icons.wallet_icon
-templates.env.globals["wallet_emoji"] = pay_logos.wallet_emoji
+templates.env.globals["wallet_emoji"] = button_images.wallet_emoji
 templates.env.globals["pay_icons"] = {"cash": icons.CASH, "bank": icons.BANK}
 templates.env.globals["label_styles"] = icons.LABEL_STYLES  # register pages exist only when the register is on
 branding.install(templates)

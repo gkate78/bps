@@ -116,12 +116,12 @@
     {% for list_name, title, items in [("services", "Services (register buttons)", services), ("networks", "Load networks", networks)] %}
     <section class="panel" id="{{ list_name }}">
         <h2>{{ title }}</h2>
-        {% if list_name == "services" %}<p class="muted small">Each button shows its icon under the name. Auto picks one from the name (PRINTING gets a printer); choose another and press Set icon.</p>{% endif %}
-        <ul class="chips">
+        {% if list_name == "services" %}<p class="muted small">Each button shows its icon under the name. Auto picks an emoji from the name (PRINTING gets a printer); choose another and press Set icon, or upload your own picture (PNG, JPEG or WebP under 1 MB, square works best), which is shown instead of the emoji until removed.</p>{% endif %}
+        <ul class="chips{{ ' service-rows' if list_name == 'services' }}">
             {% for item in items %}
             <li class="{{ 'off' if not item.is_active }}">
-                {% if list_name == "services" %}<span class="svc-icon-chip" aria-hidden="true">{{ icon_for(item) }}</span>{% endif %}
-                {{ item.name }}
+                {% if list_name == "services" %}{% set img_key = "service-" ~ item.id %}<span class="svc-name">{% if img_key in button_images %}<img class="pay-logo-preview" src="/pos/button-image/{{ img_key }}?v={{ button_images[img_key] }}" alt="{{ item.name }} picture">{% else %}<span class="svc-icon-chip" aria-hidden="true">{{ icon_for(item) }}</span>{% endif %} {{ item.name }}</span>{% else %}
+                {{ item.name }}{% endif %}
                 {% if list_name == "services" %}
                 <form method="post" action="/pos/settings/services/{{ item.id }}/icon" class="inline">
                     <select name="icon" aria-label="Icon for {{ item.name }}">
@@ -132,6 +132,15 @@
                     </select>
                     <button type="submit" class="btn btn-ghost btn-small nowrap">Set icon</button>
                 </form>
+                <form method="post" action="/pos/settings/images/service-{{ item.id }}" enctype="multipart/form-data" class="inline">
+                    <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" aria-label="Picture for {{ item.name }}">
+                    <button type="submit" class="btn btn-ghost btn-small nowrap">Upload picture</button>
+                </form>
+                {% if img_key in button_images %}
+                <form method="post" action="/pos/settings/images/service-{{ item.id }}" class="inline">
+                    <button type="submit" name="remove" value="1" class="btn btn-ghost btn-small nowrap">Remove picture</button>
+                </form>
+                {% endif %}
                 {% endif %}
                 <form method="post" action="/pos/settings/{{ list_name }}/{{ item.id }}/rename" class="inline" data-rename="{{ item.name }}">
                     <input type="hidden" name="name">
@@ -192,14 +201,14 @@
         <ul class="pay-logo-list">
             {% for c in pay_choices %}
             <li>
-                {% if c.key in pay_logos %}<img class="pay-logo-preview" src="/pos/pay-logo/{{ c.key }}?v={{ pay_logos[c.key] }}" alt="{{ c.name }} logo">{% else %}<span class="pay-logo-preview svc-icon-chip" aria-hidden="true">{{ c.emoji }}</span>{% endif %}
+                {% if c.key in button_images %}<img class="pay-logo-preview" src="/pos/button-image/{{ c.key }}?v={{ button_images[c.key] }}" alt="{{ c.name }} logo">{% else %}<span class="pay-logo-preview svc-icon-chip" aria-hidden="true">{{ c.emoji }}</span>{% endif %}
                 <strong>{{ c.name }}</strong>
-                <form method="post" action="/pos/settings/pay-logos/{{ c.key }}" enctype="multipart/form-data" class="inline">
+                <form method="post" action="/pos/settings/images/{{ c.key }}" enctype="multipart/form-data" class="inline">
                     <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" aria-label="Logo for {{ c.name }}">
                     <button type="submit" class="btn btn-ghost btn-small">Upload</button>
                 </form>
-                {% if c.key in pay_logos %}
-                <form method="post" action="/pos/settings/pay-logos/{{ c.key }}" class="inline">
+                {% if c.key in button_images %}
+                <form method="post" action="/pos/settings/images/{{ c.key }}" class="inline">
                     <button type="submit" name="remove" value="1" class="btn btn-ghost btn-small">Remove</button>
                 </form>
                 {% endif %}

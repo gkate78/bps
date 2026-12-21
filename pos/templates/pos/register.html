@@ -3,7 +3,11 @@
 {% block content %}
 {# A Paid with choice's uploaded logo, or its emoji (BPS-333); hidden with the icons when the buttons show text only. #}
 {% macro pay_mark(key, emoji) -%}
-{% if key in pay_logos %}<img class="pay-icon pay-logo" src="/pos/pay-logo/{{ key }}?v={{ pay_logos[key] }}" alt="" aria-hidden="true">{% else %}<span class="pay-icon" aria-hidden="true">{{ emoji }}</span>{% endif %}
+{% if key in button_images %}<img class="pay-icon pay-logo" src="/pos/button-image/{{ key }}?v={{ button_images[key] }}" alt="" aria-hidden="true">{% else %}<span class="pay-icon" aria-hidden="true">{{ emoji }}</span>{% endif %}
+{%- endmacro %}
+{# A service's uploaded icon, or its emoji (BPS-331, BPS-337). #}
+{% macro service_mark(s) -%}
+{% set key = "service-" ~ s.id %}{% if key in button_images %}<img class="svc-icon svc-img" src="/pos/button-image/{{ key }}?v={{ button_images[key] }}" alt="" aria-hidden="true">{% else %}<span class="svc-icon" aria-hidden="true">{{ icon_for(s) }}</span>{% endif %}
 {%- endmacro %}
 
 <div id="notice" class="alert" hidden></div>
@@ -34,7 +38,7 @@
         </div>
         <div class="svc-grid">
             {% for s in services %}
-            <button type="button" class="svc-btn" data-service-id="{{ s.id }}" data-name="{{ s.name }}" title="{{ s.name }}"><span class="btn-text">{{ s.name }}</span><span class="svc-icon" aria-hidden="true">{{ icon_for(s) }}</span></button>
+            <button type="button" class="svc-btn" data-service-id="{{ s.id }}" data-name="{{ s.name }}" title="{{ s.name }}"><span class="btn-text">{{ s.name }}</span>{{ service_mark(s) }}</button>
             {% endfor %}
             {% if 'load' in rights %}<button type="button" class="svc-btn svc-load" data-load="1" title="LOAD"><span class="btn-text">LOAD</span><span class="svc-icon" aria-hidden="true">{{ button_icons.load }}</span></button>{% endif %}
             {% if 'cash_in' in rights %}<button type="button" class="svc-btn svc-load" data-cashin="1" title="CASH-IN"><span class="btn-text">CASH-IN</span><span class="svc-icon" aria-hidden="true">{{ button_icons.cash_in }}</span></button>{% endif %}
