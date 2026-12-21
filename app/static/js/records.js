@@ -928,6 +928,7 @@ async function openEdit(id) {
     updateCurrentDateTime();
     recomputeFinancials();
     loadBillerPayments(data.id);
+    showPaymentCorrection(data);
 
     dom.dialog.showModal();
 }
@@ -964,6 +965,7 @@ const billerPay = {
 
 function renderBillerPayments(data) {
     billerPay.inParts = data.items.length > 0;
+    if (billerPay.inParts && correction.section) correction.section.hidden = true; // paid in parts: change its payments
     billerPay.reference = data.payment_reference || "";
     billerPay.body.innerHTML = data.items.length
         ? data.items
@@ -1048,6 +1050,76 @@ if (billerPay.add) {
         const confirmed = await showConfirm("Remove this payment to the biller?", "Payments to the biller");
         if (!confirmed) return;
         await billerPaymentRequest(`/api/records/${billerPay.recordId}/payments/${btn.dataset.bpDelete}`, { method: "DELETE" });
+    });
+}
+
+// ---------- Correct payment to biller: when, from where and how much really left (BPS-335) ----------
+const correction = {
+    section: document.getElementById("paymentCorrection"),
+    summary: document.getElementById("pcSummary"),
+    paidAt: document.getElementById("pcPaidAt"),
+    channel: document.getElementById("pcChannel"),
+    payout: document.getElementById("pcPayout"),
+    reason: document.getElementById("pcReason"),
+    save: document.getElementById("pcSave"),
+    recordId: null,
+};
+const toInputDateTime = (value) => String(value || "").replace(" ", "T").slice(0, 16);
+
+function showPaymentCorrection(data) {
+    if (!correction.section) return;
+    correction.recordId = data.id;
+    const processed = !!String(data.payment_reference || "").trim() && !!data.settled_at;
+    correction.section.hidden = !processed;
+    if (!processed) return;
+    const when = toInputDateTime(data.settled_at).replace("T", " ");
+    const payout = data.biller_payout == null ? "not recorded" : `₱${currency(data.biller_payout)}`;
+    correction.summary.textContent = `Recorded as paid to the biller on ${when} from ${data.payment_channel || "(no channel)"}: ${payout} left the shop.`;
+    correction.paidAt.value = toInputDateTime(shopNowISO());
+    correction.channel.value = data.payment_channel || "";
+    correction.payout.value = data.biller_payout == null ? "" : round2(data.biller_payout).toFixed(2);
+    correction.reason.value = "";
+}
+
+if (correction.save) {
+    correction.save.addEventListener("click", async () => {
+        const payout = round2(correction.payout.value);
+        if (!correction.paidAt.value) return showMessage("Enter the date and time it was paid to the biller.", "Correct payment");
+        if (!correction.channel.value) return showMessage("Choose what it was paid from.", "Correct payment");
+        if (payout <= 0) return showMessage("Enter the amount that left the shop for it.", "Correct payment");
+        if (correction.reason.value.trim().length < 5) return showMessage("Say why it's corrected (kept in the audit log).", "Correct payment");
+        const ok = await showConfirm(
+            `Record it as paid on ${correction.paidAt.value.replace("T", " ")} from ${correction.channel.value}, ₱${currency(payout)}? End of day changes for the old and the new day.`,
+            "Correct payment",
+        );
+        if (!ok) return;
+        correction.save.disabled = true;
+        try {
+            const response = await fetch(`/api/records/${correction.recordId}/payment-correction`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    paid_at: correction.paidAt.value,
+                    channel: correction.channel.value,
+                    payout,
+                    payment_reference: dom.paymentReference?.value.trim() || null,
+                    reason: correction.reason.value.trim(),
+                }),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                return showMessage(typeof data.detail === "string" ? data.detail : "Could not save the correction.", "Correct payment");
+            }
+            // The edit form shows what's saved now, so its Save doesn't put the old values back.
+            if (dom.paymentChannel) dom.paymentChannel.value = data.payment_channel || "";
+            if (dom.paymentReference) dom.paymentReference.value = data.payment_reference || "";
+            dom.notes.value = data.notes || "";
+            showPaymentCorrection(data);
+            table.ajax.reload(null, false);
+            await showMessage("Payment to the biller corrected.", "Correct payment");
+        } finally {
+            correction.save.disabled = false;
+        }
     });
 }
 

@@ -420,6 +420,31 @@
             </div>
         </section>
 
+        <!-- A processed bill paid on another day, from another channel or for another amount than recorded (BPS-335). -->
+        <section id="paymentCorrection" class="biller-payments" hidden>
+            <h3>Correct payment to biller</h3>
+            <p class="status-text" id="pcSummary"></p>
+            <div class="form-grid form-grid-pro">
+                <label>Date and time paid<input type="datetime-local" id="pcPaidAt"></label>
+                <label>Paid from
+                    <select id="pcChannel">
+                        <option value="">Select channel</option>
+                        <option value="CASH">Cash</option>
+                        <option value="GCASH">GCash</option>
+                        <option value="MAYA">Maya</option>
+                        <option value="BAYAD">Bayad</option>
+                        <option value="BPI_CC">BPICC</option>
+                        <option value="BPI">BPI</option>
+                        {% for c in payment_channels %}<option value="{{ c.code }}">{{ c.name or c.code }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label>Amount that left ₱<input type="number" step="0.01" min="0" id="pcPayout"></label>
+                <label class="full">Reason<input type="text" id="pcReason" maxlength="300" placeholder="e.g. reference input error; paid by GCash with the late charge and reconnection fee"></label>
+                <div class="full"><button type="button" class="btn btn-secondary" id="pcSave">Save correction</button>
+                    <span class="status-text">For a processed bill recorded with the wrong day, channel or amount. Uses the Payment Reference above; End of day follows the new values, and the old ones stay in the audit log.</span></div>
+            </div>
+        </section>
+
         <div class="dialog-actions">
             <button type="button" class="btn btn-primary" id="saveRecordBtn">Save</button>
         </div>

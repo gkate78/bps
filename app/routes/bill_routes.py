@@ -235,6 +235,9 @@ class RecordUpdate(BaseModel):
 
 class RecordResponse(RecordCreate):
     id: int
+    # When it was paid to the biller and what left the shop for it (for Correct payment to biller, BPS-335).
+    settled_at: Optional[datetime] = None
+    biller_payout: Optional[float] = None
 
     model_config = {"from_attributes": True}
 
@@ -2166,6 +2169,65 @@ async def add_bill_payment_endpoint(
     )
     return {**summary, "payment_reference": record.payment_reference or "",
             "payment_channel": record.payment_channel or ""}
+
+
+class PaymentCorrectionIn(BaseModel):
+    """What really happened when a processed bill was paid to the biller (BPS-335)."""
+
+    paid_at: datetime
+    channel: str = Field(min_length=1, max_length=32)
+    payout: float = Field(gt=0, lt=10_000_000)  # what left the shop: the bill plus any late charge or fee paid with it
+    payment_reference: Optional[str] = Field(default=None, max_length=120)
+    reason: str = Field(min_length=5, max_length=300)
+
+
+@router.post("/api/records/{record_id}/payment-correction")
+async def correct_payment_endpoint(
+    record_id: int,
+    payload: PaymentCorrectionIn,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    """
+    Correct a processed bill's payment to the biller: when it was really paid, from which channel and how much left
+    (e.g. a reference typed by mistake stamped the wrong day, and it was paid later with a late charge). End of day and
+    the channel balances follow these fields, so both days come out right. The old and new values and the reason go
+    to the audit log, and the reason to the bill's notes.
+    """
+    record = await get_record(db, record_id)
+    if await bill_payments(db, record_id):
+        raise HTTPException(status_code=400, detail="This bill is paid to the biller a part at a time: change its payments instead")
+    reference = (payload.payment_reference or "").strip() or (record.payment_reference or "").strip()
+    if not reference:
+        raise HTTPException(status_code=400, detail="Type the biller's payment reference: only a processed bill can be corrected")
+    paid_at = payload.paid_at.replace(tzinfo=None, microsecond=0)
+    if paid_at > clock.now():
+        raise HTTPException(status_code=400, detail="The date paid can't be in the future")
+    if record.txn_datetime and paid_at < record.txn_datetime.replace(microsecond=0):
+        raise HTTPException(status_code=400, detail="The date paid can't be before the customer paid the bill")
+    channel = await _checked_channel(db, payload.channel)
+    reason = payload.reason.strip()
+    before = (f"{record.settled_at:%Y-%m-%d %H:%M}" if record.settled_at else "-", record.payment_channel or "-",
+              f"{record.biller_payout:,.2f}" if record.biller_payout is not None else "-", record.payment_reference or "-")
+    record.payment_reference = reference
+    record.settled_at = paid_at
+    record.payment_channel = channel
+    record.biller_payout = round(payload.payout, 2)
+    note = f"PAYMENT CORRECTED {clock.today():%m/%d/%Y}: {reason}"
+    notes = f"{record.notes.strip()} | {note}" if (record.notes or "").strip() else note
+    if len(notes) > 500:  # the notes hold 500 characters
+        raise HTTPException(status_code=400, detail="The bill's notes are too long to add this reason: shorten the notes or the reason")
+    record.notes = notes
+    record.updated_at = clock.now()
+    db.add(record)
+    await db.commit()
+    await _log_record_audit(
+        db, action="payment_correction", status="success", current_user=current_user, channel="web", record_id=record_id,
+        # The audit row holds 255 characters: the changes first, then as much of the reason as fits (all of it is in the notes).
+        detail=(f"paid {before[0]}→{paid_at:%Y-%m-%d %H:%M}; channel {before[1]}→{channel}; payout {before[2]}→"
+                f"{payload.payout:,.2f}; ref {before[3]}→{reference}; reason: {reason}")[:255],
+    )
+    return RecordResponse.model_validate(await get_record(db, record_id))
 
 
 @router.delete("/api/records/{record_id}/payments/{payment_id}")
