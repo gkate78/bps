@@ -249,7 +249,7 @@ async def create_sale(db: AsyncSession, data: SaleIn, user: User) -> PosSale:
     to the sale. One payment covers it all; a cash-out pays toward the rest (the shop may give cash back).
     """
     # Imported here: the bills controller loads BPS's web layer.
-    from pos.controllers.bill_checkout_controller import add_bills, finish_bills, prepare_bills
+    from pos.controllers.bill_checkout_controller import _typed_cents, add_bills, finish_bills, prepare_bills
 
     if not data.lines:
         raise PosError("Add at least one item")
@@ -365,7 +365,7 @@ async def create_sale(db: AsyncSession, data: SaleIn, user: User) -> PosSale:
 
     prepared_bills = (
         await prepare_bills(db, bill_lines, method=bill_method, reference=bill_reference, personal=data.personal,
-                            user=user, now=clock.now())
+                            user=user, now=clock.now(), sale_amounts=[total, cash_due_cents(total), _typed_cents(data.cash)])
         if bill_lines else []
     )
     bill_totals = [total for *_, total in prepared_bills]

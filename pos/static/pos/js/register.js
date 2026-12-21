@@ -479,6 +479,7 @@
                 bill_amt: bill.amount,
                 statement_amt: bill.statement_amt || null,
                 payment_reference: bill.payment_reference,
+                payment_reference_confirmed: !!bill.payment_reference_confirmed,
                 late_charge: bill.late_charge,
             },
             quote: bill.quote,

@@ -96,6 +96,8 @@ class BillIn(BaseModel):
     due_date: Optional[date] = None
     bill_amt: Optional[str] = None
     payment_reference: Optional[str] = None  # from the biller, if it's paid to the biller right away
+    # A very short payment reference (5 characters or fewer) was confirmed as the biller's, not an amount (BPS-334).
+    payment_reference_confirmed: bool = False
     late_charge: Optional[str] = None  # typed from the printed bill when overdue; empty = the biller rule's
     # Paying only part of the bill: the whole statement amount (bill_amt is what's paid now).
     statement_amt: Optional[str] = None

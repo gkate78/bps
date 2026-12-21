@@ -277,7 +277,8 @@
         <label id="bLateField" hidden>Late charge ₱ <span class="muted">(overdue: type the penalty printed on the bill; leave empty for <span id="bLateRule">the biller rule's</span>)</span>
             <input type="text" id="bLate" inputmode="decimal">
         </label>
-        <label>Payment reference <span class="muted">(optional, from the biller if paid right away)</span>
+        <label class="check"><input type="checkbox" id="bPaidNow"> Already paid to the biller <span class="muted">(e.g. a BPICC payment made on the spot: the bill is saved as processed)</span></label>
+        <label id="bPayRefField" hidden>Biller's payment reference <span class="muted">(from the biller's receipt or app, not the cash or an amount)</span>
             <input type="text" id="bPayRef" maxlength="120">
         </label>
         <div class="quote" id="billQuote">Enter the biller and bill amount.</div>

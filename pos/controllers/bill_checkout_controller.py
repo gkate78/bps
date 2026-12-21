@@ -5,6 +5,8 @@ Each bill is saved to `bill_records` exactly like one from the BPS entry form (s
 reference, customer list, audit log and SMS); the register keeps no copy of it. End of day already
 counts bills from `bill_records`, so nothing else changes there.
 """
+import re
+from collections.abc import Iterable
 from datetime import date, datetime
 from app import clock
 from typing import Optional
@@ -38,6 +40,11 @@ METHOD_NAMES = {"CASH": "cash", "GCASH": "GCash", "MAYA": "Maya", "BDO": "BDO", 
 
 def peso_cents(value) -> int:
     return int(round(float(value or 0) * 100))
+
+
+def _typed_cents(value: Optional[str]) -> int:
+    """A typed amount (e.g. the cash received) in cents, or 0 when it's empty or not an amount."""
+    return amount_cents(value or "") or 0
 
 
 def _label(index: int, bill: BillIn) -> str:
@@ -115,12 +122,43 @@ async def quote(
     }
 
 
+# A payment reference typed with a bill means it's already paid to the biller, so the bill is saved as processed.
+# Guard against an amount typed there by mistake (BPS-334: the cash received, 1000, saved an SMWD bill as processed).
+SHORT_REFERENCE = 5
+_AMOUNT = re.compile(r"^(?:₱|P|PHP)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$", re.IGNORECASE)
+
+
+def amount_cents(text: str) -> Optional[int]:
+    """The amount a reference reads as (1000, 1,000.00, ₱965.05), in cents, or None when it doesn't look like one."""
+    match = _AMOUNT.match((text or "").strip())
+    if not match:
+        return None
+    whole, cents = match.group(1).replace(",", ""), (match.group(2) or "0").ljust(2, "0")
+    return int(whole) * 100 + int(cents)
+
+
+def paid_reference_problem(reference: str, confirmed: bool, amounts: Iterable[int]) -> Optional[str]:
+    """Why this payment reference can't be saved, or None. amounts: the bill's and the sale's amounts, in cents."""
+    if not reference:
+        return None
+    cents = amount_cents(reference)
+    if cents is not None and cents in {a for a in amounts if a}:
+        return (f"payment reference {reference} is the same as an amount on this sale ({cents / 100:,.2f}). "
+                "Type the biller's reference there only if it's already paid to the biller; the cash goes in Cash received")
+    if len(reference) <= SHORT_REFERENCE and not confirmed:
+        return (f"payment reference {reference} is very short. Check it's the biller's reference for a bill already "
+                "paid to the biller, not an amount")
+    return None
+
+
 async def prepare_bills(
     db: AsyncSession, bills: list[BillIn], *, method: Optional[str], reference: Optional[str], personal: Optional[str],
-    user: User, now: datetime, first_index: int = 1,
+    user: User, now: datetime, first_index: int = 1, sale_amounts: Iterable[int] = (),
 ) -> list[tuple[str, dict, int]]:
     """Check every bill (nothing is saved): (label, payload for build_record, total cents) for each.
-    method is the bill_records payment method (None for bills paid from shop funds)."""
+    method is the bill_records payment method (None for bills paid from shop funds). sale_amounts: the sale's total
+    and cash received in cents, which a bill's payment reference mustn't be (BPS-334)."""
+    sale_amounts = list(sale_amounts)
     # Imported here: bill_routes is BPS's web layer, loaded once the app is set up.
     from app.routes.bill_routes import RecordCreate, prepare_new_record
 
@@ -176,7 +214,14 @@ async def prepare_bills(
         amounts = await quote_bill(
             db, biller=biller, bill_amt=amount / 100, due_date=bill.due_date, personal=personal, late_charge_typed=late_typed
         )
-        prepared.append((label, payload, peso_cents(amounts["total"])))
+        total_cents = peso_cents(amounts["total"])
+        problem = paid_reference_problem(
+            clean_text(bill.payment_reference, 120) or "", bill.payment_reference_confirmed,
+            [amount, statement or 0, total_cents, cash_due_cents(total_cents), *sale_amounts],
+        )
+        if problem:
+            raise PosError(f"{label}: {problem}")
+        prepared.append((label, payload, total_cents))
     return prepared
 
 
@@ -260,7 +305,8 @@ async def checkout(db: AsyncSession, data: BillsCheckoutIn, user: User) -> dict:
         split = await split_payment(db, data.split_wallet_id, data.split_amount, data.split_reference)
 
     prepared = await prepare_bills(
-        db, data.bills, method=method, reference=reference, personal=data.personal, user=user, now=clock.now()
+        db, data.bills, method=method, reference=reference, personal=data.personal, user=user, now=clock.now(),
+        sale_amounts=[_typed_cents(data.cash)],
     )
     totals = [total for _, _, total in prepared]
     rounding = 0

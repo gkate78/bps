@@ -63,6 +63,24 @@
         return `${line}<div class="small">Part payment of a ${escapeHtml(peso(p.statement_cents))} statement${escapeHtml(before)}: ${left}.</div>`;
     }
 
+    // ---------- Already paid to the biller: its reference marks the bill processed (BPS-334) ----------
+    function showPayRefField() {
+        $("bPayRefField").hidden = !$("bPaidNow").checked;
+    }
+    $("bPaidNow").addEventListener("change", () => {
+        showPayRefField();
+        if ($("bPaidNow").checked) $("bPayRef").focus();
+        else $("bPayRef").value = "";
+        scheduleQuote();
+    });
+    // What a typed reference reads as when it looks like an amount (1000, 1,000.00, ₱965.05), in cents; else null.
+    function amountLikeCents(text) {
+        const m = String(text || "").trim().match(/^(?:₱|P|PHP)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/i);
+        return m ? Number(m[1].replace(/,/g, "")) * 100 + Number((m[2] || "0").padEnd(2, "0")) : null;
+    }
+    const processedNote = (reference) =>
+        reference ? `<div class="small"><strong>Will be marked PROCESSED:</strong> paid to the biller with reference ${escapeHtml(reference)}.</div>` : "";
+
     // ---------- Part payment: only part of the statement is paid now ----------
     const isPart = () => $("bPart").checked && !!$("bPartAmt").value.trim();
     function showPartField() {
@@ -135,7 +153,7 @@
             // Part payment: what's paid now is the bill's amount; the whole statement is kept with it.
             amount: isPart() ? $("bPartAmt").value.trim() : $("bAmount").value.trim(),
             statement_amt: isPart() ? $("bAmount").value.trim() : "",
-            payment_reference: upper($("bPayRef").value),
+            payment_reference: $("bPaidNow").checked ? upper($("bPayRef").value) : "",
             late_charge: $("bLate").value.trim(),
         };
     }
@@ -170,7 +188,7 @@
             if (mine !== quoteSeq) return;
             showLateField(q);
             box.classList.remove("error");
-            box.innerHTML = quoteText(q);
+            box.innerHTML = quoteText(q) + processedNote(bill.payment_reference);
         } catch (err) {
             if (mine !== quoteSeq) return;
             box.classList.add("error");
@@ -182,7 +200,7 @@
         clearTimeout(quoteTimer);
         quoteTimer = setTimeout(updateQuote, 250);
     };
-    ["bBiller", "bAmount", "bDue", "bAccount", "bLate", "bPartAmt"].forEach((id) => {
+    ["bBiller", "bAmount", "bDue", "bAccount", "bLate", "bPartAmt", "bPayRef"].forEach((id) => {
         $(id).addEventListener("input", scheduleQuote);
         $(id).addEventListener("change", scheduleQuote);
     });
@@ -314,6 +332,8 @@
         ["bAccount", "bBiller", "bName", "bPhone", "bDue", "bAmount", "bPayRef", "bLate", "bPartAmt"].forEach((id) => ($(id).value = ""));
         $("bPart").checked = false;
         showPartField();
+        $("bPaidNow").checked = false;
+        showPayRefField();
         $("bStatement").hidden = true;
         openStatement = null;
         statementSeq++;
@@ -338,6 +358,9 @@
         if (bill.cp_number && !/^\d{11}$/.test(bill.cp_number)) return say("CP number must be exactly 11 digits", "error");
         if (!bill.due_date) return say("Enter the due date", "error");
         if (!toCents(bill.amount)) return say("Enter the bill amount", "error");
+        if ($("bPaidNow").checked && !bill.payment_reference) {
+            return say("Type the biller's payment reference, or untick Already paid to the biller", "error");
+        }
         $("billSubmit").disabled = true;
         try {
             bill.quote = await fetchQuote(bill, { openRule: true });
@@ -347,6 +370,18 @@
             return say(err.message, "error");
         } finally {
             $("billSubmit").disabled = false;
+        }
+        // A reference that reads as this bill's amount or total is an amount typed in the wrong box (the server also
+        // refuses the sale's cash received); a very short one is asked about once.
+        const ref = bill.payment_reference;
+        if (ref) {
+            const asAmount = amountLikeCents(ref);
+            const amounts = [toCents(bill.amount), toCents(bill.statement_amt), bill.quote.total_cents];
+            if (asAmount !== null && amounts.includes(asAmount)) {
+                return say(`Payment reference ${ref} is the bill's amount. Type the biller's reference only if it's already paid to the biller.`, "error");
+            }
+            if (ref.length <= 5 && !confirm(`Payment reference "${ref}" is very short.\n\nIs it the biller's reference for a bill already paid to the biller (not the cash or an amount)? The bill will be saved as processed.`)) return;
+            bill.payment_reference_confirmed = ref.length <= 5;
         }
         // register.js checks for the same account and amount in the sale, then adds or updates it.
         const event = new CustomEvent("pos:bill-ready", { detail: { bill, index: shopIndex }, cancelable: true });
@@ -382,6 +417,8 @@
             $("bDue").value = bill.due_date;
             fillAmounts(bill);
             $("bPayRef").value = bill.payment_reference || "";
+            $("bPaidNow").checked = !!bill.payment_reference;
+            showPayRefField();
             $("bLate").value = bill.late_charge || "";
             lookedUp = bill.account;
             scheduleReminders();
