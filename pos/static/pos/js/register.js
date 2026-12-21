@@ -15,6 +15,15 @@
         notice.hidden = true;
     }
 
+    // The last sale saved, beside Park and Save & Print (BPS-336); cleared when the next sale starts.
+    function saleDone(html) {
+        const box = $("saleDone");
+        if (!box) return say(html, "success", true);
+        box.innerHTML = html;
+        box.hidden = false;
+        hush();
+    }
+
     function escapeHtml(text) {
         return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
     }
@@ -651,6 +660,7 @@
 
     function renderCart() {
         const body = $("cartBody");
+        if (cart.length && $("saleDone")) $("saleDone").hidden = true; // the next sale has started
         if (!cart.length) {
             body.innerHTML = '<tr class="empty"><td colspan="4">No items yet. Tap a service, LOAD, CASH-IN, CASH-OUT or BILL.</td></tr>';
         } else {
@@ -1046,7 +1056,7 @@
             });
             const url = `/pos/receipt/sale/${result.id}?autoprint=1`;
             const opened = showReceipt(win, url);
-            say(
+            saleDone(
                 `Saved ${escapeHtml(result.sale_no)}${result.balance_cents ? ` (job order, balance ${escapeHtml(peso(result.balance_cents))})` : ""}. ` +
                     (fromShop
                         ? "Personal, from shop funds."
@@ -1062,8 +1072,6 @@
                               : `<strong>Give ${escapeHtml(peso(result.change_cents))} cash</strong>`) +
                     (result.bill_references.length ? ` Bills: ${escapeHtml(result.bill_references.join(", "))}.` : "") +
                     (opened ? "" : ` · <a href="${url}" target="receipt">Print receipt</a>`),
-                "success",
-                true,
             );
             clearSale();
             showEditor(null);

@@ -153,6 +153,12 @@ img.pay-logo { height: 1.4em; width: auto; max-width: 3.5em; object-fit: contain
 
 /* The sale stays beside the services, under the shared header, and never taller than the screen: a long sale
    scrolls inside it, and Park and Save & Print stay pinned at its bottom so they're always in reach. */
+/* Saved S-000123. Change: ₱20.00, left of Park and Save & Print (BPS-336). */
+.sale-done {
+    margin-right: auto; align-self: center; padding: 0.45rem 0.7rem; border-radius: 10px;
+    background: var(--success-bg); color: var(--success-fg); font-size: 0.95rem;
+}
+.sale-done strong { font-size: 1.1rem; }
 .cart { position: sticky; top: 112px; max-height: calc(100vh - 124px); overflow-y: auto; overscroll-behavior: contain; }
 .cart .actions {
     position: sticky;
