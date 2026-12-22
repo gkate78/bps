@@ -107,7 +107,7 @@ PORT=8002 BPS_DATA_DIR=~/bps-demo ./scripts/run_local.sh       # http://localhos
 **Develop:**
 
 ```bash
-POS_ENABLED=1 uvicorn main:app --reload --port 8001   # throwaway bills_admin.db in the project folder
+SESSION_SECRET=$(python3 -c 'import secrets; print(secrets.token_hex(32))') POS_ENABLED=1 uvicorn main:app --reload --port 8001   # throwaway bills_admin.db in the project folder, and a throwaway session secret (BPS won't start without one)
 ```
 
 **Check (what CI runs):**

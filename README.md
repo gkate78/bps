@@ -41,7 +41,7 @@ CI fails when a `.in` file was changed without locking.
 python3.14 -m venv venv
 source venv/bin/activate
 pip install --require-hashes -r requirements.txt
-POS_ENABLED=1 uvicorn main:app --reload --port 8001
+SESSION_SECRET=$(python3 -c 'import secrets; print(secrets.token_hex(32))') POS_ENABLED=1 uvicorn main:app --reload --port 8001
 ```
 
 Open locally: `http://localhost:8001/auth/signin`. `POS_ENABLED=1` turns on the shop register (`/pos`); leave it out to test the bills-only version that runs online. This uses the throwaway `bills_admin.db` in the project folder (test data only, never your real data). Port 8000 is left for everyday use (`run_local.sh`, below), so both can run at once. Use `localhost` for testing and `127.0.0.1` for everyday use: the browser keeps their sign-ins apart (on the same host, signing in on one port signs you out of the other).
@@ -55,7 +55,7 @@ Keep real data separate from development so code changes and test imports never 
 ```
 
 - Data lives in `~/bps-data/` (override with `BPS_DATA_DIR`): `bills_admin.db`, `.env` (generated with a random `SESSION_SECRET`), and `backups/` (last 30 kept, set `BPS_BACKUP_KEEP` to change).
-- For development, run `POS_ENABLED=1 uvicorn main:app --reload --port 8001` and open `http://localhost:8001`; it uses the throwaway `bills_admin.db` in the project folder.
+- For development, run `SESSION_SECRET=$(python3 -c 'import secrets; print(secrets.token_hex(32))') POS_ENABLED=1 uvicorn main:app --reload --port 8001` and open `http://localhost:8001`; it uses the throwaway `bills_admin.db` in the project folder.
 - `PORT` changes the port, e.g. `PORT=8002 ./scripts/run_local.sh`.
 - Each start checks the backup it just made (`scripts/check_backup.py`: SQLite's integrity check, then the app started on a copy, then row counts against the live database) and warns if it couldn't be restored; BPS starts either way.
 - To restore a backup, or for anything else that breaks, follow [docs/recovery_runbook.md](docs/recovery_runbook.md): it sets the current database and its journal file aside first, so nothing is lost by a restore.
