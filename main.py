@@ -31,9 +31,25 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+# The old built-in fallback: public in the repo, so a cookie signed with it could be forged (BPS-340).
+PUBLIC_SECRETS = {"dev-only-change-me"}
+
+
+def session_secret() -> str:
+    """The key that signs session cookies. BPS refuses to start without its own: a fallback written in the code is
+    public, and anyone could sign an admin session with it (BPS-340, DEC-125)."""
+    secret = os.getenv("SESSION_SECRET", "").strip()
+    if not secret or secret in PUBLIC_SECRETS:
+        raise RuntimeError(
+            "SESSION_SECRET is not set. scripts/run_local.sh creates one in ~/bps-data/.env; anywhere else, set it to "
+            "a long random value: python -c \"import secrets; print(secrets.token_hex(32))\""
+        )
+    return secret
+
+
 _behind_https = os.getenv("BEHIND_HTTPS", "").strip().lower() in ("1", "true", "yes")
 session_kwargs = {
-    "secret_key": os.getenv("SESSION_SECRET", "dev-only-change-me"),
+    "secret_key": session_secret(),
     "same_site": "lax",
 }
 # Backward-compatible: older Starlette may not support `https_only`.

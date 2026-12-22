@@ -17,6 +17,7 @@ folder that is removed afterwards. Exit code 0: restorable; 1: not; 2: nothing t
 """
 import argparse
 import os
+import secrets
 import sqlite3
 import subprocess
 import sys
@@ -97,6 +98,8 @@ def start_app(path: Path) -> None:
     if path.name != "bills_admin.db":
         raise ValueError(f"the copy must be named bills_admin.db, not {path.name}")
     env = {**os.environ, "DATABASE_DIR": str(path.parent), "POS_ENABLED": "1"}
+    # The app only starts and stops here, so no cookie is ever signed: a throwaway key when none is set (BPS-340).
+    env.setdefault("SESSION_SECRET", secrets.token_hex(32))
     result = subprocess.run([sys.executable, "-c", START_APP], cwd=ROOT, env=env, capture_output=True, text=True)
     if result.returncode != 0:
         last = (result.stderr or result.stdout).strip().splitlines()[-1:] or ["no output"]

@@ -24,6 +24,9 @@ switch ($Command) {
     }
     "run" {
         Use-Venv
+        # BPS won't start without a session secret (BPS-340): a new random one per run unless one is set,
+        # so sign-ins last until the next restart.
+        if (-not $env:SESSION_SECRET) { $env:SESSION_SECRET = python -c "import secrets; print(secrets.token_hex(32))" }
         uvicorn main:app --reload
     }
     "check" {

@@ -150,6 +150,15 @@ Schema changes are Alembic revisions in `app/migrations/versions/`. The app runs
 Money is stored in whole centavos (`<name>_cents` INTEGER columns, `app/money.py`); the code reads and writes pesos and each value is rounded half-up to the centavo. When a bill or a part is paid to the biller, what left the drawer, wallet or card is saved with it (`app/payouts.py`).
 
 ## Environment Notes
+### Session secret (required)
+BPS won't start without `SESSION_SECRET`, the key that signs sign-in cookies. `scripts/run_local.sh` creates one in `~/bps-data/.env`; anywhere else (Docker, Dokploy), set it to a long random value:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Changing it signs everyone out.
+
 ### OTP development mode
 Signup uses OTP verification before account creation. By default, OTP runs in local stub mode and logs OTP codes in server output.
 

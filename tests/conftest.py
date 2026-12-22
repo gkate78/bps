@@ -7,6 +7,7 @@ from datetime import datetime
 from app import clock
 
 os.environ.setdefault("POS_ENABLED", "1")
+os.environ.setdefault("SESSION_SECRET", "tests-only-session-secret")  # main refuses to start without one (BPS-340)
 
 # Every test runs on the same day and time (BPS-319), so results don't depend on when they're run. The clock still
 # ticks from there (sessions, ordering). Run the suite on another day to check day, month and year boundaries:
