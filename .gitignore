@@ -7,3 +7,6 @@ __pycache__/
 *.db
 .env
 .DS_Store
+
+# Local Claude notes
+CLAUDE.local.md
