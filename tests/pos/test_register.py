@@ -517,12 +517,19 @@ def test_wallet_load_discount(shop):
     # The app showed a different amount once: typed in, it's used instead.
     assert client.post("/pos/api/sales", json={"lines": [{**load, "deducted": "96.50"}], "cash": "115"}).status_code == 200
     bad = client.post("/pos/api/sales", json={"lines": [{**load, "deducted": "120"}], "cash": "115"})
-    assert bad.status_code == 400 and "not more than the load" in bad.text
+    assert bad.status_code == 400 and "at most ₱108.90 (the load plus 10%)" in bad.text
 
     s = client.get("/pos/summary").text
     assert "₱193.52" in s  # deducted: 97.02 + 96.50
     assert "₱36.48" in s  # load income: 230 - 193.52
     assert "-₱193.52" in s  # Maya balance
+
+    # Some promos make the app deduct a little more than the load: up to the load plus 10% is taken.
+    assert client.get(f"/pos/api/quote/load?amount=99&promo=true&wallet_id={i['MAYA']}").json()["max_deducted_cents"] == 10_890
+    assert client.post("/pos/api/sales", json={"lines": [{**load, "deducted": "101"}], "cash": "115"}).status_code == 200
+    s = client.get("/pos/summary").text
+    assert "₱294.52" in s  # deducted: 97.02 + 96.50 + 101
+    assert "-₱294.52" in s  # Maya balance
 
     # Discounts are set per account in Settings.
     r = client.post("/pos/settings/wallets/discounts", data={f"discount_{i['GCASH']}": "2.5", f"discount_{i['MAYA']}": "3"})

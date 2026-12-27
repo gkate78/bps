@@ -6,8 +6,8 @@ fee" or "set in Settings". Tests use made-up example values. See the `project-do
 
 ## Docs map
 - README: `README.md` (setup, running, settings, features)
-- Backlog: `docs/BACKLOG.md`, task IDs `BPS-nnn`. NOW / NEXT / LATER / Done; a new Done row goes at the end of the Done list, as `- [x] BPS-nnn | Shipped on: YYYY-MM-DD | Notes: …`
-- Decisions: `docs/DECISIONS.md`, IDs `DEC-nnn`, one short general line per decision under its topic, newest first in that topic
+- Backlog: `docs/BACKLOG.md`, task IDs `BPS-nnn`. NOW / NEXT / LATER / Done; a new Done row goes right after BPS-305 (newest first), as `- [x] BPS-nnn | Shipped on: YYYY-MM-DD | Notes: …`
+- Decisions: `docs/DECISIONS.md`, IDs `DEC-nnn`, one short general line per decision; new ones go at the top of the newest block (above DEC-125, DEC-124, …)
 - Workflow: `docs/WORKFLOW.md` (branch names, delivery steps, definition of done)
 - Recovery: `docs/recovery_runbook.md` (update when backups or restore change)
 - Design doc: the Systems Analysis and Design (SAD) doc, kept outside the repo (location in `CLAUDE.local.md`)

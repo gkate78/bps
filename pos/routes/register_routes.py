@@ -24,7 +24,7 @@ from pos.controllers import stock_controller
 from pos.controllers import suggest_controller as suggest
 from pos.controllers.settings_controller import get_fee_schedule, get_settings, receipt_business, list_networks, list_services, list_wallets
 from pos.database import get_db
-from pos.fees import FeeError, load_cost, quote_load, quote_personal_load, quote_personal_wallet, quote_wallet
+from pos.fees import FeeError, load_cost, max_load_deducted, quote_load, quote_personal_load, quote_personal_wallet, quote_wallet
 from pos.models import PosButtonImage, PosWallet
 from pos.money import MoneyError, to_cents
 from pos.schemas import BalancePaymentIn, BillsCheckoutIn, JobStatusIn, ParkIn, SaleIn, VoidIn, WalletTxnIn
@@ -118,6 +118,7 @@ async def load_quote(
     return {
         "cost_cents": load_cost(q.load_cents, wallet.load_discount_bp) if wallet else q.load_cents,
         "load_cents": q.load_cents,
+        "max_deducted_cents": max_load_deducted(q.load_cents),
         "priced_cents": q.priced_cents,
         "fee_cents": q.fee_cents,
         "total_cents": q.total_cents,

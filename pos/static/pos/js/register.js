@@ -319,8 +319,11 @@
         const q = await fetchLoadQuote();
         if (!q) return say($("loadQuote").textContent || "Check the load amount", "error");
         const deducted = $("loadDeducted").value.trim() ? toCents($("loadDeducted").value) : null;
-        if ($("loadDeducted").value.trim() && (!deducted || deducted > q.load_cents)) {
-            return say(`Amount ${wallet.dataset.name} deducted must be more than zero and not more than the load`, "error");
+        if ($("loadDeducted").value.trim() && (!deducted || deducted > q.max_deducted_cents)) {
+            return say(
+                `Amount ${wallet.dataset.name} deducted must be more than zero and at most ${peso(q.max_deducted_cents)} (the load plus 10%)`,
+                "error",
+            );
         }
         hush();
         const line = {

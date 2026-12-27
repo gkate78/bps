@@ -110,6 +110,16 @@ def quote_personal_load(amount_cents: int) -> LoadQuote:
     return LoadQuote(load_cents=amount_cents, priced_cents=amount_cents, fee_cents=0, total_cents=amount_cents)
 
 
+# Some promos make the app deduct a little more than the load (e.g. a surcharge on the promo), so a
+# typed-in deducted amount may be above the load, up to this share of it; more is taken as a typo.
+LOAD_DEDUCTED_MAX_EXTRA_BP = 1_000  # 10%
+
+
+def max_load_deducted(load_cents: int) -> int:
+    """The most a wallet app can have deducted for a load: the load plus 10%."""
+    return load_cents * (10_000 + LOAD_DEDUCTED_MAX_EXTRA_BP) // 10_000
+
+
 def load_cost(load_cents: int, discount_bp: int) -> int:
     """What the wallet app actually deducts for a load after its discount (basis points: 200 = 2%), to the centavo."""
     return (load_cents * (10_000 - discount_bp) + 5_000) // 10_000

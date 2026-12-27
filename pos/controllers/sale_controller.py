@@ -15,6 +15,7 @@ from pos.fees import (
     FeeError,
     WalletQuote,
     load_cost,
+    max_load_deducted,
     nearest_fee_included,
     quote_load,
     quote_personal_load,
@@ -305,8 +306,11 @@ async def create_sale(db: AsyncSession, data: SaleIn, user: User) -> PosSale:
                 raise PosError(f"Load: {exc}") from exc
             if (line.deducted or "").strip():
                 cost = _money(line.deducted, f"Amount {wallet.name} deducted")
-                if not 0 < cost <= quote.load_cents:
-                    raise PosError(f"Amount {wallet.name} deducted must be more than zero and not more than the load")
+                most = max_load_deducted(quote.load_cents)
+                if not 0 < cost <= most:
+                    raise PosError(
+                        f"Amount {wallet.name} deducted must be more than zero and at most {peso(most)} (the load plus 10%)"
+                    )
             else:
                 cost = load_cost(quote.load_cents, wallet.load_discount_bp)
             lines.append(
