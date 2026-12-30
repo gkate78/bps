@@ -21,6 +21,7 @@ from pos.database import get_db
 from pos.fees import FeeError, FeeSchedule, validate_schedule
 from pos.models import PosFeeBracket, PosButtonImage, PosNetwork, PosService, PosServiceItem, PosWallet
 from app import branding, clock
+from app.auth import is_business_owner
 from pos import button_images, icons
 from pos.money import MoneyError, to_cents
 from pos.templating import templates
@@ -57,6 +58,8 @@ async def settings_page(request: Request, user: User = Depends(page_admin), db: 
         "pos/settings.html",
         {
             "user": user,
+            # The Settings menu lists Taxes for the owner only (BPS-342, BPS-344).
+            "is_owner": await is_business_owner(db, user.id),
             "active": "settings",
             "settings": await get_settings(db),
             "brackets": await get_fee_brackets(db),

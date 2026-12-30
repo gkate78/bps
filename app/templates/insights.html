@@ -43,7 +43,19 @@
 
 <section class="kpi-strip insights-kpis" id="insKpis" aria-label="Key figures"></section>
 
-<section class="panel">
+{#- One part at a time with a side menu, like Settings (BPS-346); the dates and key figures above stay for all. -#}
+{%- set side_groups = [
+    ("Overview", [("Trend", "/admin/insights", "trend")]
+        + ([("Shop register", "/admin/insights", "register")] if pos_enabled else [])),
+    ("Bills", [("Billers and late payments", "/admin/insights", "billers"), ("Busy times", "/admin/insights", "busy")]),
+    ("Customers", [("Top and lapsed customers", "/admin/insights", "customers")]),
+] -%}
+{%- set side_key = "insights" -%}
+{%- set side_label = "Insights sections" -%}
+<div class="side-layout">
+{% include "_side_nav.html" %}
+<div class="side-main side-main-wide">
+<section class="panel" id="trend">
     <div class="panel-head insights-head">
         <h2 id="trendTitle">Trend</h2>
         <div class="segmented" role="group" aria-label="Measure">
@@ -56,6 +68,7 @@
     <details class="chart-data"><summary>View data</summary><div id="trendTable"></div></details>
 </section>
 
+<div id="register">
 <div id="registerSection" hidden>
 <section class="panel">
     <div class="panel-head"><h2>Shop register</h2></div>
@@ -84,8 +97,9 @@
     </section>
 </div>
 </div>
+</div>
 
-<div class="insights-grid">
+<div class="insights-grid" id="billers">
     <section class="panel">
         <div class="panel-head"><h2 id="billerTitle">Billers</h2></div>
         <div class="chart-box" id="billerChart"></div>
@@ -106,6 +120,7 @@
     </section>
 </div>
 
+<div id="busy" class="side-stack">
 <section class="panel">
     <div class="panel-head"><h2>Busiest times</h2></div>
     <p class="chart-note" id="heatNote"></p>
@@ -119,8 +134,9 @@
     <div class="chart-box" id="domChart"></div>
     <details class="chart-data"><summary>View data</summary><div id="domTable"></div></details>
 </section>
+</div>
 
-<div class="insights-grid">
+<div class="insights-grid" id="customers">
     <section class="panel">
         <div class="panel-head"><h2>Top customers</h2></div>
         <p class="chart-note" id="customerNote"></p>
@@ -132,6 +148,8 @@
         <p class="chart-note" id="lapsedNote"></p>
         <div class="table-scroll" id="lapsedCustomers"></div>
     </section>
+</div>
+</div>
 </div>
 
 <div class="chart-tooltip" id="chartTooltip" role="tooltip" hidden></div>

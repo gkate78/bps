@@ -9,6 +9,20 @@
 </div>
 {% endif %}
 
+{#- One section at a time with a side menu, like Settings (BPS-346). -#}
+{#- Restock and count, and What each item uses, are there only once there are materials. -#}
+{%- set side_groups = [
+    ("Stock", [("Materials", "/pos/stock", "materials")]
+        + ([("Restock and count", "/pos/stock", "restock")] if materials else [])
+        + [("Recent changes", "/pos/stock", "moves")]),
+    ("Costs", ([("What each item uses", "/pos/stock", "uses")] if materials else [])
+        + [("Cost and profit", "/pos/stock", "profit")]),
+] -%}
+{%- set side_key = "stock" -%}
+{%- set side_label = "Stock sections" -%}
+<div class="side-layout">
+{% include "_side_nav.html" %}
+<div class="side-main">
 <section class="panel" id="materials">
     <h2>Materials</h2>
     <p class="muted small">Stock goes down when an item that uses a material is sold, and back up if the sale is voided. Record restocks and counts below. Until a material's first restock or count its stock isn't known, so it shows "not counted" and gives no low-stock warning.</p>
@@ -169,4 +183,6 @@
         </tbody>
     </table>
 </section>
+</div>
+</div>
 {% endblock %}

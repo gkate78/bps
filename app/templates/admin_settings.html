@@ -2,12 +2,14 @@
 
 {% block title %}Settings{% endblock %}
 {% block topbar_title %}Settings{% endblock %}
-{% block topbar_subtitle %}{% if pos_enabled %}Business profile, billers, payment channels and encoder access. Register fees, services and backup are on the Register tab.{% else %}Business profile, billers, payment channels and encoder access.{% endif %}{% endblock %}
+{% block topbar_subtitle %}{% if pos_enabled %}Pick a section on the left (or from the list on a phone).{% else %}Business profile, billers, payment channels and encoder access.{% endif %}{% endblock %}
 {% block topbar_actions %}
 {% endblock %}
 
 {% block content %}
+<div class="side-layout">
 {% include "_settings_tabs.html" %}
+<div class="side-main">
 {% if error %}
 <section class="panel"><div class="alert-error">{{ error }}</div></section>
 {% endif %}
@@ -25,7 +27,7 @@
     {% endif %}
     <h3 class="panel-onboarding-title">How to proceed</h3>
     <ol class="setup-steps">
-        <li>Confirm your <strong>business profile</strong> below and click <strong>Save Business Details</strong> (used on receipts).</li>
+        <li>Confirm your <strong>business profile</strong> and click <strong>Save Business Details</strong> (used on receipts).</li>
         <li>Add <strong>biller rules</strong>: use <strong>Import Biller Rules CSV</strong> (repo file <code>sample_biller_rules.csv</code> is a starter) or fill the form and <strong>Add / Update Rule</strong> for each biller.</li>
         <li>Open <a href="{{ '/pos' if pos_enabled else '/entry/form' }}">Payment Entry</a> to encode new payments, or <a href="/admin/records">Records</a> to search, edit, and import historical bill CSVs.</li>
     </ol>
@@ -35,7 +37,7 @@
 </section>
 {% endif %}
 
-<section class="panel">
+<section class="panel" id="profile">
     <div class="panel-head">
         <h2>Business Profile</h2>
     </div>
@@ -158,19 +160,19 @@
 </section>
 {% endif %}
 
-<section class="panel">
+<section class="panel" id="billers">
     <div class="panel-head panel-head-actions">
         <h2>Biller Rules</h2>
-        <button type="button" class="btn btn-secondary" id="toggleBillerRulesBtn">Show Biller Rules Table</button>
+        <button type="button" class="btn btn-secondary" id="toggleBillerRulesBtn">Hide Biller Rules Table</button>
     </div>
     <form method="post" action="/admin/settings/biller-rules/import-csv" class="inline-form" enctype="multipart/form-data" style="margin-bottom:0.8rem;">
         <input type="file" name="file" accept=".csv" required>
         <button type="submit" class="btn btn-secondary">Import Biller Rules CSV</button>
         <button type="button" class="btn btn-primary" id="openBillerRuleFormBtn">Add Rule</button>
-        <span class="status-text">Headers: BILLER, SERVICE_CHARGE, CASH, GCASH, MAYA, BAYAD (the rebate), BPI CREDIT CARD, BPI, LATE_CHARGE, ACCOUNT_DIGITS, IS_ACTIVE (optional: BAYAD_FEE, added to the bill when paying by Bayad; LATE_CHARGE_RATE, % of the bill; CATEGORY, e.g. WATER)</span>
+        <details class="status-text"><summary>CSV columns</summary>Headers: BILLER, SERVICE_CHARGE, CASH, GCASH, MAYA, BAYAD (the rebate), BPI CREDIT CARD, BPI, LATE_CHARGE, ACCOUNT_DIGITS, IS_ACTIVE (optional: BAYAD_FEE, added to the bill when paying by Bayad; LATE_CHARGE_RATE, % of the bill; CATEGORY, e.g. WATER)</details>
     </form>
 
-    <div id="billerRulesTableWrap" class="is-hidden">
+    <div id="billerRulesTableWrap">
         <div class="table-scroll biller-rules-table-wrap">
             <table id="billerRulesTable" class="display users-grid" style="width:100%; margin-top:0.75rem;">
                 <thead>
@@ -318,6 +320,8 @@
         <button type="submit" class="btn btn-primary">Add Channel</button>
     </form>
 </section>
+</div>
+</div>
 
 <dialog id="billerRuleDialog" class="app-dialog">
     <div class="app-dialog-head">

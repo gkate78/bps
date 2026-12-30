@@ -1,0 +1,105 @@
+{#- A side menu of a page's sections in titled groups, showing one section at a time (BPS-344): Settings, Stock and
+    Insights. Before including it, set:
+      side_groups: [(group title, [(label, page path, section id), ...]), ...]; a link to another page goes there
+      side_key:    a name for remembering the last section (pages that share a menu share it)
+      side_label:  what the menu is for, read out by screen readers
+    The page shows the section in the address (#materials), else the one last opened, else the first. A save comes back
+    to the section it was made in. Without JavaScript every section shows. On a phone the menu is a Section list.
+    Only `request` and `is defined` checks here: the shop server reads templates from disk, so this must render on code
+    that doesn't have newer context values yet. -#}
+{%- set side_here = request.url.path if request is defined and request else "" -%}
+<nav class="side-nav" aria-label="{{ side_label | default('Sections') }}" data-key="{{ side_key | default('') }}">
+    <label class="side-nav-pick">
+        <span>Section</span>
+        <select>
+            {% for group, items in side_groups %}
+            <optgroup label="{{ group }}">
+                {% for label, page, id in items %}<option value="{{ page }}#{{ id }}">{{ label }}</option>{% endfor %}
+            </optgroup>
+            {% endfor %}
+        </select>
+    </label>
+    <div class="side-nav-list">
+        {% for group, items in side_groups %}
+        <p class="side-nav-group">{{ group }}</p>
+        {% for label, page, id in items %}
+        <a href="{{ page }}#{{ id }}" data-section="{{ id }}"{% if page == side_here %} data-here="1"{% endif %}>{{ label }}</a>
+        {% endfor %}
+        {% endfor %}
+    </div>
+</nav>
+<script>
+(function () {
+    const nav = document.currentScript.previousElementSibling;
+    // The sections come after this menu in the page, so wait until they're there.
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => bpsSideNav(nav));
+    else bpsSideNav(nav);
+})();
+
+function bpsSideNav(nav) {
+    const here = Array.from(nav.querySelectorAll(".side-nav-list a[data-here]"));
+    const sections = here.map((a) => document.getElementById(a.dataset.section)).filter(Boolean);
+    if (!sections.length) return;
+    const pick = nav.querySelector(".side-nav-pick select");
+    const KEY = `bps-section-${nav.dataset.key || location.pathname}`;
+    const path = location.pathname;
+
+    function remember(id) {
+        try { sessionStorage.setItem(KEY, `${path}#${id}`); } catch (e) { /* private window: fine */ }
+    }
+
+    function show(id) {
+        if (!sections.some((s) => s.id === id)) id = sections[0].id;
+        sections.forEach((s) => s.classList.toggle("side-off", s.id !== id));
+        nav.querySelectorAll(".side-nav-list a").forEach((a) => {
+            const on = a.dataset.here && a.dataset.section === id;
+            a.classList.toggle("on", Boolean(on));
+            if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+        });
+        pick.value = `${path}#${id}`;
+        remember(id);
+        // Charts drawn while their section was hidden size themselves again (Insights redraws on resize).
+        window.dispatchEvent(new Event("resize"));
+    }
+
+    let start = location.hash.slice(1);
+    if (!start) {
+        try {
+            const saved = sessionStorage.getItem(KEY) || "";
+            if (saved.startsWith(`${path}#`)) start = saved.slice(path.length + 1);
+        } catch (e) { /* none */ }
+    }
+    show(start);
+    // The browser jumps to #section and keeps holding it there while the page loads (Insights draws its charts after
+    // load). With one section showing, the top is the right place: drop the #section from the address (the section
+    // is remembered) so the browser lets go, and go to the top.
+    if (location.hash) {
+        history.replaceState(null, "", location.pathname + location.search);
+        const top = () => window.scrollTo(0, 0);
+        requestAnimationFrame(top);
+        window.addEventListener("load", () => setTimeout(top, 0), { once: true });
+    }
+
+    here.forEach((a) => a.addEventListener("click", (event) => {
+        event.preventDefault();
+        history.replaceState(null, "", `#${a.dataset.section}`);
+        show(a.dataset.section);
+        window.scrollTo(0, 0);
+    }));
+    window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+    pick.addEventListener("change", () => {
+        const [page, id] = pick.value.split("#");
+        if (page === path) {
+            history.replaceState(null, "", `#${id}`);
+            show(id);
+        } else {
+            location.href = pick.value;
+        }
+    });
+    // After a save the page comes back here: keep the section the form was in.
+    document.addEventListener("submit", (event) => {
+        const section = sections.find((s) => s.contains(event.target));
+        if (section) remember(section.id);
+    }, true);
+}
+</script>

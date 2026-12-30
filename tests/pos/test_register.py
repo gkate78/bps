@@ -33,10 +33,24 @@ def test_bps_pages_link_to_the_register(shop):
         page = shop.client.get(tab).text
         assert 'aria-label="Register pages"' in page and 'aria-current="page">Register<' in page
     assert 'aria-label="Register pages"' not in shop.client.get("/pos/eod").text
-    # Settings is one menu entry with two tabs; Reports is the register's report with the bills.
-    for tab in ("/admin/settings", "/pos/settings"):
-        settings = shop.client.get(tab).text
-        assert 'class="settings-tabs"' in settings and 'aria-current="page">Settings<' in settings
+    # Settings is one menu entry; both its pages share a side menu of every section (BPS-344), each section with its
+    # id on the page the menu links to. Reports is the register's report with the bills.
+    import re
+
+    pages = {tab: shop.client.get(tab).text for tab in ("/admin/settings", "/pos/settings")}
+    for tab, settings in pages.items():
+        assert 'class="side-nav"' in settings and 'aria-current="page">Settings<' in settings
+        links = re.findall(r'<a href="(/admin/settings|/pos/settings)#([\w-]+)" data-section', settings)
+        assert len(links) >= 16
+        for page, section in links:
+            assert f'id="{section}"' in pages[page], (page, section)
+    # Stock and Insights have the same side menu, each link to a section on the page (BPS-346).
+    # (Stock without materials yet has no Restock and count or What each item uses.)
+    for page, count in (("/pos/stock", 3), ("/admin/insights", 5)):
+        html = shop.client.get(page).text
+        sections = re.findall(rf'<a href="{page}#([\w-]+)" data-section', html)
+        assert 'class="side-nav"' in html and len(sections) == count, (page, sections)
+        assert all(f'id="{s}"' in html for s in sections), (page, sections)
     assert shop.client.get("/admin/reports", follow_redirects=False).headers["location"] == "/pos/summary"
     from datetime import date, datetime
 

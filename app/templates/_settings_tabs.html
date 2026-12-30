@@ -1,9 +1,20 @@
-{#- Settings is one page in the menu with two tabs: business and bills (/admin/settings), and the register (/pos/settings). -#}
-{%- if pos_enabled -%}
-{%- set here = request.url.path if request is defined and request else "" -%}
-<nav class="settings-tabs" aria-label="Settings">
-    {% for label, href in [("Business & bills", "/admin/settings"), ("Register", "/pos/settings")] %}
-    {% if here == href %}<a href="{{ href }}" class="on" aria-current="page">{{ label }}</a>{% else %}<a href="{{ href }}">{{ label }}</a>{% endif %}
-    {% endfor %}
-</nav>
-{%- endif -%}
+{#- Settings' side menu, shared by /admin/settings (business and bills) and /pos/settings (the register); drawn by
+    _side_nav.html. Only globals and `is defined` checks here: the shop server reads templates from disk. -#}
+{%- set A = "/admin/settings" -%}
+{%- set P = "/pos/settings" -%}
+{%- set side_groups = [
+    ("Shop", [("Business profile", A, "profile"), ("Look", A, "look")]
+        + ([("Register & receipt", P, "business")] if pos_enabled else [])),
+    ("Bills", [("Biller rules", A, "billers"), ("Bill charge increase", A, "bill-charge"),
+        ("Other payment channels", A, "payment-channels")]),
+] + ([
+    ("Register", [("Fees", P, "fees"), ("Services", P, "services"), ("Service items", P, "service-items"),
+        ("Load networks", P, "networks"), ("GCash / Maya accounts", P, "wallets"), ("Paid with logos", P, "pay-logos"),
+        ("Tarpaulin", P, "tarpaulin")]),
+] if pos_enabled else []) + [
+    ("People", [("Encoder access", A, "encoder-access")]),
+] + ([("Backup", [("Google Sheets", P, "gsheets")])] if pos_enabled else [])
+  + ([("Only you", [("Taxes", A, "taxes")])] if pos_enabled and is_owner is defined and is_owner else []) -%}
+{%- set side_key = "settings" -%}
+{%- set side_label = "Settings sections" -%}
+{% include "_side_nav.html" %}

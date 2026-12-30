@@ -170,3 +170,36 @@ body { min-height: 100vh; background-attachment: fixed; }
 .tax-reminder.late { background: var(--error-bg); color: var(--error-fg); }
 .tax-reminder:hover { text-decoration: underline; }
 .tax-reminder[hidden] { display: none; }
+
+/* A side menu of a page's sections, one section shown at a time (_side_nav.html: Settings, Stock, Insights; BPS-344). */
+.side-layout { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.side-nav { position: sticky; top: calc(var(--app-header-h, 6.5rem) + 0.75rem); }  /* below the sticky header */
+.side-nav-list { display: grid; gap: 0.1rem; background: var(--panel, var(--surface)); border: 1px solid var(--border); border-radius: 14px; padding: 0.6rem; box-shadow: var(--shadow-card); }
+/* Group titles (Shop, Bills, …): the brand colour on a tinted band with a rule above, so each group stands apart
+   from its sections, which sit indented below it. */
+.side-nav-group { display: flex; align-items: center; gap: 0.45rem; margin: 0.75rem 0 0.25rem; padding: 0.4rem 0.6rem;
+    border-top: 1px solid var(--border); background: var(--surface-sunken); border-radius: 8px;
+    font-family: "Space Grotesk", sans-serif; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--primary); }
+.side-nav-group::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 2px; background: var(--primary); flex: none; }
+.side-nav-group:first-child { margin-top: 0; border-top: 0; }
+.side-nav-list a { display: block; padding: 0.38rem 0.6rem 0.38rem 1.55rem; border-radius: 8px; color: var(--ink); text-decoration: none; font-weight: 500; font-size: 0.92rem; }
+.side-nav-list a:hover { background: var(--surface-sunken); }
+.side-nav-list a.on { background: var(--primary-tint, var(--surface-sunken)); color: var(--primary); font-weight: 700; box-shadow: inset 3px 0 0 var(--primary); }
+.side-nav-pick { display: none; }
+.side-main { min-width: 0; display: grid; gap: 1rem; max-width: 62rem; }
+.side-main.side-main-wide { max-width: none; }
+.side-stack { display: grid; gap: 1rem; }
+.side-main > .panel, .side-main .grid2 > .panel { margin: 0; }
+.side-main .grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.side-main .side-off { display: none !important; }
+/* Save buttons sized to their words, not the whole width. */
+.side-main .auth-form > .btn, .side-main .stack > .btn,
+.side-main .auth-form > button[type=submit], .side-main .stack > button[type=submit] { justify-self: start; width: auto; min-width: 8rem; }
+@media (max-width: 760px) {
+    .side-layout { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+    .side-nav { position: static; }
+    .side-nav-list { display: none; }
+    .side-nav-pick { display: grid; gap: 0.3rem; font-weight: 600; }
+    .side-nav-pick select { width: 100%; padding: 0.6rem 0.7rem; font-size: 1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); }
+}
