@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from app import branding
-from app.branding import set_shop_name
+from app.branding import set_owner, set_shop_name
 from app.static_version import add_version_filter
 from app.auth import (
     get_current_user_optional,
@@ -904,6 +904,8 @@ async def admin_settings_page(
             "success": request.query_params.get("success", "").strip(),
             "show_welcome_guide": show_welcome_guide,
             "needs_biller_setup": needs_biller_setup,
+            # The Taxes page switch is shown to the owner only (BPS-342).
+            "is_owner": await is_business_owner(db, current_user.id),
         },
     )
 
@@ -986,6 +988,7 @@ async def update_business_settings(
     db.add(profile)
     await db.commit()
     set_shop_name(profile.business_name)  # the header shows it on every page
+    set_owner(profile.admin_user_id, profile.tax_page)  # a new profile makes this admin the owner (BPS-342)
     return RedirectResponse(url="/admin/settings?success=Business+details+saved", status_code=303)
 
 

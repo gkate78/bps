@@ -1,6 +1,6 @@
 # 03 · Data model
 
-BPS keeps everything in one SQLite file, `bills_admin.db`, in the data folder (`~/bps-data` on the shop computer). It has 34 tables. Those without a prefix are the bills side (`app/models/`), and the `pos_*` tables are the register (`pos/models/`). The models are the source of truth. `tests/pos/test_schema.py` fails if a new or an upgraded database differs from them in any way.
+BPS keeps everything in one SQLite file, `bills_admin.db`, in the data folder (`~/bps-data` on the shop computer). It has 37 tables. Those without a prefix are the bills side (`app/models/`), and the `pos_*` tables are the register (`pos/models/`). The models are the source of truth. `tests/pos/test_schema.py` fails if a new or an upgraded database differs from them in any way.
 
 Conventions that hold in every table:
 
@@ -133,7 +133,7 @@ End of day's tables (`pos_day_closes`, `pos_day_wallets`, `pos_drawer_handovers`
 
 ## Keys the database enforces, and keys it doesn't
 
-The database enforces these: primary keys; unique `biller_rules.biller`, `user_accounts.phone`, `customer_accounts.account`, `payment_channels.code`, `pos_sales.sale_no`, `pos_wallet_txns.txn_no`, `pos_sale_payments.payment_no`, `pos_day_closes.day`, `pos_tarp_jobs.sale_id`, and `(day, wallet_id)` in `pos_day_wallets`; and foreign keys from `bill_payments`, `payment_channel_entries`, `pos_sale_lines`, `pos_sale_payments`, `pos_sale_bills.sale_id`, `pos_tarp_jobs`, `pos_item_materials`, `pos_stock_moves`, `customer_accounts.user_id`, `auth_event_logs` and `record_audit_logs`.
+The database enforces these: primary keys; unique `biller_rules.biller`, `user_accounts.phone`, `customer_accounts.account`, `payment_channels.code`, `pos_sales.sale_no`, `pos_wallet_txns.txn_no`, `pos_sale_payments.payment_no`, `pos_day_closes.day`, `pos_tarp_jobs.sale_id`, `(day, wallet_id)` in `pos_day_wallets` and `(form, period)` in `pos_tax_filings`; and foreign keys from `bill_payments`, `payment_channel_entries`, `pos_sale_lines`, `pos_sale_payments`, `pos_sale_bills.sale_id`, `pos_tarp_jobs`, `pos_tax_files`, `pos_item_materials`, `pos_stock_moves`, `customer_accounts.user_id`, `auth_event_logs` and `record_audit_logs`.
 
 The code enforces the rest. A bill finds its biller rule by name and its channel by code. Most `*_user_id` and `wallet_id` columns are plain integers. The duplicate-bill and reference-used-once rules are checked by the server before saving. Moving these into the database is BPS-293 in the backlog ([06](06_LIMITATIONS_AND_NEXT_STEPS.md)).
 
@@ -151,7 +151,7 @@ The code enforces the rest. A bill finds its biller rule by name and its channel
 | `payment_channel_entries` | A replenishment or correction of a channel's balance | `kind` is `replenish` or `adjust` |
 | `customer_accounts` | A customer's account with a biller | Unique `account`; latest name and phone, never overwritten by blanks or older rows; `user_id` set when a customer with that phone signs in ([DEC-031](../DECISIONS.md#admin-reports-and-insights)) |
 | `user_accounts` | A person who signs in | Unique 11-digit `phone`; `pin_hash` + `pin_salt`; `role` (`admin`, `encoder`, `customer`); failed attempts and `locked_until` for the lockout; `register_rights` (load, cash_in, cash_out, bills, eod) for encoders ([DEC-099](../DECISIONS.md#stock-and-costs)); `button_labels` |
-| `business_profiles` | The shop's profile | Name, address, receipt options, `receipt_copies` (1–3), `brand_color`, `logo_data` |
+| `business_profiles` | The shop's profile | Name, address, receipt options, `receipt_copies` (1–3), `brand_color`, `logo_data`; `admin_user_id` is the owner; `tax_page` and `tax_tracking_from` for the owner's Taxes page ([DEC-127](../DECISIONS.md#stock-and-costs)) |
 | `record_audit_logs` | One change to a bill | Who (`user_id`, `actor_name`, `actor_role`), `action`, `channel`, `status`, `detail` |
 | `auth_event_logs` | One sign-in event | Sign-ins, failures, lockouts, OTP and PIN resets |
 
@@ -179,6 +179,9 @@ The code enforces the rest. A bill finds its biller rule by name and its channel
 | `pos_parked_txns` | A sale put on hold | `data_json` holds the screen; counted nowhere until paid ([DEC-047](../DECISIONS.md#shop-register-pos)) |
 | `pos_drafts` | Unsaved register work | One per cashier, saved as it's typed and removed when the sale is saved ([DEC-058–059](../DECISIONS.md#shop-register-pos)) |
 | `pos_button_images` | An uploaded picture for a button | Payment logos and service pictures, checked by their first bytes ([DEC-122](../DECISIONS.md#stock-and-costs)) |
+| `pos_tax_years` | The owner's choices for one tax year | `year`; `income_option` `graduated` or `8pct`; `employees`, `expanded` (which withholding forms apply) |
+| `pos_tax_filings` | One BIR return or payment as filed | Unique `(form, period)`, as `pos/taxes.py` names them; `due_date`, `filed_on`, `amount_cents`, channel and reference. Owner only: not in Admin → Database or the sheet backup ([DEC-127](../DECISIONS.md#stock-and-costs)) |
+| `pos_tax_files` | A file kept with a filing | `filing_id` → `pos_tax_filings`; a PDF or picture under 5 MB, checked by its first bytes |
 | `pos_audit_log` | One register action | `entity`, `entity_id`, `action`, `detail_json`, `user_id` |
 
 ## How money moves
@@ -213,5 +216,6 @@ Example with made-up numbers: a customer pays a ₱1,000 bill with a ₱15 servi
 | 0010 | The shop's logo and colour |
 | 0011 | Service icons and what the register's buttons show |
 | 0012 | Payment logos and service pictures in one table |
+| 0013 | The owner's Taxes page: its switch on the business profile and three tables ([DEC-127](../DECISIONS.md#stock-and-costs)) |
 
 To add one, see the README's [Database changes](../../README.md#database-changes-alembic).

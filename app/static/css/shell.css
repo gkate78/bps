@@ -164,3 +164,9 @@ body { min-height: 100vh; background-attachment: fixed; }
 .page-tabs { overflow-x: auto; scrollbar-width: none; }
 .page-tabs::-webkit-scrollbar { display: none; }
 .settings-title { margin: 0 0 0.75rem; font-family: "Space Grotesk", sans-serif; font-size: 1.45rem; }
+
+/* The owner's BIR reminder under the header (BPS-342). */
+.tax-reminder { display: block; padding: 0.45rem 1rem; background: var(--warning-bg); color: var(--warning-fg); font-weight: 600; text-decoration: none; font-size: 0.92rem; }
+.tax-reminder.late { background: var(--error-bg); color: var(--error-fg); }
+.tax-reminder:hover { text-decoration: underline; }
+.tax-reminder[hidden] { display: none; }

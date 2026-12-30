@@ -50,6 +50,7 @@ def register_pos(app: FastAPI) -> None:
     from pos.routes.settings_routes import router as settings_router
     from pos.routes.stock_routes import rejects_router, router as stock_router
     from pos.routes.tarp_routes import router as tarp_router
+    from pos.routes.tax_routes import router as tax_router
 
     app.mount("/pos/static", StaticFiles(directory=str(Path(__file__).parent / "static" / "pos")), name="pos_static")
     app.include_router(register_router)
@@ -58,6 +59,7 @@ def register_pos(app: FastAPI) -> None:
     app.include_router(stock_router)
     app.include_router(rejects_router)
     app.include_router(tarp_router)
+    app.include_router(tax_router)
 
     # BPS pages show the Bills / Shop switch when the register is on.
     for bps_templates in (bps_auth_templates, bps_bill_templates):

@@ -1,0 +1,138 @@
+{% extends "pos/base.html" %}
+{% block title %}Taxes {{ year }}{% endblock %}
+{% block content %}
+{%- set status_text = {"filed": "Filed", "overdue": "Overdue", "soon": "Due soon", "later": "To do", "before": "Before tracking"} -%}
+<div class="tax-head">
+    <h1 class="settings-title">Taxes {{ year }}</h1>
+    <nav class="tax-years" aria-label="Year">
+        <a href="/pos/taxes?year={{ year - 1 }}">← {{ year - 1 }}</a>
+        {% if year != today.year %}<a href="/pos/taxes">This year</a>{% endif %}
+        <a href="/pos/taxes?year={{ year + 1 }}">{{ year + 1 }} →</a>
+    </nav>
+</div>
+<p class="muted tax-intro">Only you can see this page. The deadlines follow the BIR's general rules for a non-VAT sole proprietor,
+    as public guides gave them in December 2026: confirm them with your RDO or bir.gov.ph. Weekend due dates are moved to the
+    Monday; holidays are not, so check those.</p>
+{% if message %}<div class="alert alert-success">{{ message }}</div>{% endif %}
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+<section class="kpis">
+    <div class="kpi{{ ' kpi-bad' if counts.overdue }}"><span>Overdue</span><strong>{{ counts.overdue }}</strong><small>not filed, past the due date</small></div>
+    <div class="kpi"><span>Due within 7 days</span><strong>{{ counts.soon }}</strong><small>not filed yet</small></div>
+    <div class="kpi"><span>Filed</span><strong>{{ counts.filed }}</strong><small>of {{ counts.values() | sum }} deadlines in {{ year }}</small></div>
+</section>
+
+<section class="panel" id="figures">
+    <h2>Quarter figures</h2>
+    <p class="muted">Gross receipts are the shop's own income, counted as Reports counts it: services, load income (charged less
+        what GCash/Maya deducted), GCash/Maya fees and bills' service charges. Money passed on to billers or wallets isn't
+        included. A guide for 2551Q and 1701Q, not the return itself: check it against your books.</p>
+    {% if figures %}
+    <div class="table-scroll">
+    <table class="tax-figures">
+        <thead><tr><th>Quarter</th><th>Gross receipts</th><th>Percentage tax 3% <small>(2551Q, graduated)</small></th>
+            <th>Year to date</th><th>8% option <small>(1701Q this quarter)</small></th></tr></thead>
+        <tbody>
+        {% for f in figures %}
+        <tr>
+            <td>Q{{ f.quarter }} <small class="muted">{{ f.start.strftime('%b %d') }}–{{ f.end.strftime('%b %d') }}{% if f.end > today %}, so far{% endif %}</small></td>
+            <td>{{ f.gross_cents | peso }}</td>
+            <td>{{ f.percentage_tax_cents | peso }}</td>
+            <td>{{ f.year_to_date_cents | peso }}</td>
+            <td>{{ f.eight_percent_due_cents | peso }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <p class="muted">On graduated rates, the income tax depends on your expenses, which BPS doesn't keep: work it out from your books.
+        The 8% option is 8% of the year's gross receipts above ₱250,000, less what earlier quarters paid.
+        {% if figures and figures[-1].year_to_date_cents > eight_limit %}<strong>Gross receipts are over ₱3,000,000 this year: the 8% option doesn't apply.</strong>{% endif %}</p>
+    {% else %}
+    <p class="muted">No quarter of {{ year }} has started yet.</p>
+    {% endif %}
+</section>
+
+<section class="panel" id="deadlines">
+    <h2>Deadlines due in {{ year }}</h2>
+    {% if tracking_from %}<p class="muted">Tracked here from {{ tracking_from.strftime('%B %d, %Y') }}: earlier deadlines show as "Before tracking", not overdue. Mark them filed to keep their records here too.</p>{% endif %}
+    {% for month, rows in months.items() %}
+    <h3 class="tax-month">{{ month_names[month - 1] }} {{ year }}</h3>
+    <ul class="tax-list">
+        {% for row in rows %}
+        {%- set d = row.d -%}{%- set f = row.filing -%}
+        <li class="tax-row st-{{ row.status }}" id="f-{{ d.form }}-{{ d.period }}">
+            <div class="tax-line">
+                <span class="tax-status">{{ status_text[row.status] }}</span>
+                <span class="tax-due">{{ d.due.strftime('%a %b %d') }}</span>
+                <strong class="tax-form">{{ d.form if d.form != "2316-BIR" else "2316" }}</strong>
+                <span class="tax-what">{{ d.what }}</span>
+            </div>
+            <details class="tax-details">
+                <summary>{% if f %}Filed {{ f.filed_on.strftime('%b %d, %Y') }}{% if f.amount_cents %} · {{ f.amount_cents | peso }}{% endif %}{% if f.channel %} · {{ f.channel }}{% endif %}{% if f.reference %} · ref {{ f.reference }}{% endif %}{% if row.files %} · {{ row.files | length }} file{{ 's' if row.files | length != 1 }}{% endif %}{% else %}Mark filed{% endif %}</summary>
+                <form method="post" action="/pos/taxes/filings" class="tax-form-grid">
+                    <input type="hidden" name="year" value="{{ year }}">
+                    <input type="hidden" name="form" value="{{ d.form }}">
+                    <input type="hidden" name="period" value="{{ d.period }}">
+                    <label>Filed on <input type="date" name="filed_on" value="{{ (f.filed_on if f else today).isoformat() }}" max="{{ today.isoformat() }}"></label>
+                    <label>Amount paid ₱ <input type="text" name="amount" inputmode="decimal" value="{{ '%.2f' % (f.amount_cents / 100) if f else '0' }}"></label>
+                    <label>Paid through
+                        <input type="text" name="channel" list="payChannels" value="{{ f.channel if f and f.channel else '' }}" maxlength="60">
+                    </label>
+                    <label>Reference no. <input type="text" name="reference" value="{{ f.reference if f and f.reference else '' }}" maxlength="80"></label>
+                    <label class="tax-note">Note <input type="text" name="note" value="{{ f.note if f and f.note else '' }}" maxlength="500"></label>
+                    <button type="submit" class="btn btn-primary">{{ "Save" if f else "Mark filed" }}</button>
+                </form>
+                {% if f %}
+                <div class="tax-files">
+                    {% for file in row.files %}
+                    <div class="tax-file">
+                        <a href="/pos/taxes/files/{{ file.id }}" target="_blank" rel="noopener">{{ file_kinds.get(file.kind, 'File') }}: {{ file.filename }}</a>
+                        <span class="muted">{{ [1, (file.size / 1024) | round | int] | max }} KB</span>
+                        <form method="post" action="/pos/taxes/files/{{ file.id }}/delete" class="inline-action" onsubmit="return confirm('Remove {{ file.filename | e }}?')">
+                            <input type="hidden" name="year" value="{{ year }}">
+                            <button type="submit" class="btn-link">Remove</button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                    <form method="post" action="/pos/taxes/filings/{{ f.id }}/files" enctype="multipart/form-data" class="tax-upload">
+                        <input type="hidden" name="year" value="{{ year }}">
+                        <select name="kind" aria-label="What the file is">
+                            {% for key, label in file_kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                        </select>
+                        <input type="file" name="upload" accept="application/pdf,image/png,image/jpeg,image/webp" aria-label="File">
+                        <button type="submit" class="btn btn-secondary">Add file</button>
+                    </form>
+                    <p class="muted">PDF or a PNG, JPEG or WebP picture, under 5 MB. Print the BIR's confirmation email to PDF to keep it here.</p>
+                    <form method="post" action="/pos/taxes/filings/{{ f.id }}/undo" onsubmit="return confirm('Mark {{ d.form }} as not filed? Its record and files are removed.')">
+                        <input type="hidden" name="year" value="{{ year }}">
+                        <button type="submit" class="btn-link">Not filed after all</button>
+                    </form>
+                </div>
+                {% endif %}
+            </details>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endfor %}
+    <datalist id="payChannels">{% for c in pay_channels %}<option value="{{ c }}">{% endfor %}</datalist>
+</section>
+
+<section class="panel" id="year">
+    <h2>What applies in {{ year }}</h2>
+    <form method="post" action="/pos/taxes/year" class="tax-form-grid">
+        <input type="hidden" name="year" value="{{ year }}">
+        <label>Income tax for {{ year }}
+            <select name="income_option">
+                {% for key, label in options.items() %}<option value="{{ key }}"{% if choices.income_option == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </label>
+        <label class="check"><input type="checkbox" name="employees"{% if choices.employees %} checked{% endif %}> Employees (1601-C, 1604-C, 2316)</label>
+        <label class="check"><input type="checkbox" name="expanded"{% if choices.expanded %} checked{% endif %}> Expanded withholding (0619-E, 1601-EQ, 2307, 1604-E)</label>
+        <button type="submit" class="btn btn-primary">Save {{ year }}</button>
+    </form>
+    <p class="muted">The 8% option is chosen on the year's first 1701Q (or when registering) and covers gross receipts up to
+        ₱3,000,000; on it, 2551Q isn't filed. A year's Q4 and annual returns, due early the next year, follow that year's choices.
+        The ₱500 annual registration fee was abolished in 2024, so it has no deadline here.</p>
+</section>
+{% endblock %}

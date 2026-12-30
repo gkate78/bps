@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 from sqlalchemy import Column, LargeBinary
@@ -36,6 +36,10 @@ class BusinessProfile(SQLModel, table=True):
     brand_color: Optional[str] = Field(default=None, max_length=7)
     logo_data: Optional[bytes] = Field(default=None, sa_column=Column(LargeBinary, nullable=True))
     logo_mime: Optional[str] = Field(default=None, max_length=40)
+    # The owner's Taxes page (BPS-342): off until the owner turns it on in Settings, and only the owner sees it.
+    # tax_tracking_from: the day it was first turned on; deadlines before it aren't shown as overdue.
+    tax_page: bool = Field(default=False, nullable=False)
+    tax_tracking_from: Optional[date] = Field(default=None)
 
     created_at: datetime = Field(default_factory=clock.now, nullable=False)
     updated_at: datetime = Field(default_factory=clock.now, nullable=False)

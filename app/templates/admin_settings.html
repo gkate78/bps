@@ -121,6 +121,21 @@
     </form>
 </section>
 
+{% if pos_enabled and is_owner %}
+<section class="panel" id="taxes">
+    <div class="panel-head">
+        <h2>Taxes (only you)</h2>
+    </div>
+    <p class="look-intro">A page for your BIR filings: the year's deadlines, what you filed and paid with the receipts, and each
+        quarter's gross receipts from BPS. Only you, the owner, can see it; other admins and encoders can't.</p>
+    <form method="post" action="/pos/taxes/switch" class="auth-form">
+        <label class="look-check"><input type="checkbox" name="on"{% if business_profile and business_profile.tax_page %} checked{% endif %}> Show the Taxes page in my menu</label>
+        <button type="submit" class="btn btn-primary">Save</button>
+        {% if business_profile and business_profile.tax_page %}<a href="/pos/taxes">Open Taxes</a>{% endif %}
+    </form>
+</section>
+{% endif %}
+
 <section class="panel">
     <div class="panel-head panel-head-actions">
         <h2>Biller Rules</h2>

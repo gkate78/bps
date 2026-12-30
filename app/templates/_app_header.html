@@ -21,6 +21,9 @@
 {%- elif role == "encoder" -%}
     {%- set links = [("Payment entry", "/entry/form")] -%}
 {%- endif -%}
+{#- The owner's Taxes page (BPS-342): only the owner, only once they've turned it on in Settings. -#}
+{%- set show_taxes = pos_enabled and taxes_link is defined and taxes_link(u) -%}
+{%- if show_taxes %}{% set links = links + [("Taxes", "/pos/taxes")] %}{% endif -%}
 {#- The page we're on: the link whose address starts the current path (the longest one wins). Some pages belong to
     another link: the register tab of Settings, Card reconciliation (opened from Card balances), the Register tabs. -#}
 {%- set path = request.url.path if request is defined and request else "" -%}
@@ -71,6 +74,22 @@
         </div>
         {% endif %}
     </nav>
+    {% endif %}
+    {% if show_taxes %}
+    <a class="tax-reminder" id="taxReminder" href="/pos/taxes" hidden></a>
+    <script>
+    fetch("/pos/taxes/due").then((r) => (r.ok ? r.json() : null)).then((data) => {
+        if (!data || !data.count) return;
+        const first = data.items[0];
+        const when = new Date(first.due + "T00:00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" });
+        const late = data.items.filter((i) => i.status === "overdue").length;
+        const el = document.getElementById("taxReminder");
+        el.textContent = (late ? `BIR: ${late} overdue` : `BIR: ${data.count} due within 7 days`) +
+            ` · next ${first.form} ${first.status === "overdue" ? "was due" : "due"} ${when}`;
+        el.classList.toggle("late", !!late);
+        el.hidden = false;
+    }).catch(() => {});
+    </script>
     {% endif %}
     {% if can_backup %}
     <script>

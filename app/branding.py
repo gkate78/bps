@@ -34,6 +34,9 @@ _color: Optional[str] = None
 _logo: Optional[bytes] = None
 _logo_mime: Optional[str] = None
 _logo_version = ""
+# The owner (business_profiles.admin_user_id) and whether their Taxes page is on (BPS-342), for the header's link.
+_owner_id: Optional[int] = None
+_tax_page = False
 
 
 def shop_name() -> str:
@@ -55,9 +58,21 @@ def set_look(color: Optional[str], logo: Optional[bytes], logo_mime: Optional[st
     _logo_version = hashlib.sha256(_logo).hexdigest()[:12] if _logo else ""
 
 
+def set_owner(owner_id: Optional[int], tax_page: bool) -> None:
+    global _owner_id, _tax_page
+    _owner_id = owner_id
+    _tax_page = bool(tax_page)
+
+
+def taxes_link(user) -> bool:
+    """The header shows Taxes only to the owner, and only once they've turned the page on (BPS-342)."""
+    return bool(user and _tax_page and _owner_id is not None and getattr(user, "id", None) == _owner_id)
+
+
 def set_branding(profile) -> None:
     """Show this business profile's name, colour and logo on every page."""
     set_shop_name(profile.business_name if profile else "")
+    set_owner(getattr(profile, "admin_user_id", None), getattr(profile, "tax_page", False))
     set_look(getattr(profile, "brand_color", None), getattr(profile, "logo_data", None), getattr(profile, "logo_mime", None))
 
 
@@ -223,5 +238,6 @@ def install(templates) -> None:
     templates.env.globals["brand_icon_url"] = icon_url
     templates.env.globals["brand_color"] = brand_color
     templates.env.globals["brand_has_custom_color"] = has_custom_color
+    templates.env.globals["taxes_link"] = taxes_link
     templates.env.globals.setdefault("has_right", has_right)
     templates.env.globals.setdefault("pos_enabled", False)
