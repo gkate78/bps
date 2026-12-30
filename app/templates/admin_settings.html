@@ -123,7 +123,7 @@
     </form>
 </section>
 
-{% if pos_enabled and is_owner %}
+{% if pos_enabled and is_owner and taxes_enabled is defined and taxes_enabled() %}
 <section class="panel" id="taxes">
     <div class="panel-head">
         <h2>Taxes (only you)</h2>

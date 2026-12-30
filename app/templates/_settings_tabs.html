@@ -14,7 +14,7 @@
 ] if pos_enabled else []) + [
     ("People", [("Encoder access", A, "encoder-access")]),
 ] + ([("Backup", [("Google Sheets", P, "gsheets")])] if pos_enabled else [])
-  + ([("Only you", [("Taxes", A, "taxes")])] if pos_enabled and is_owner is defined and is_owner else []) -%}
+  + ([("Only you", [("Taxes", A, "taxes")])] if pos_enabled and is_owner is defined and is_owner and taxes_enabled is defined and taxes_enabled() else []) -%}
 {%- set side_key = "settings" -%}
 {%- set side_label = "Settings sections" -%}
 {% include "_side_nav.html" %}

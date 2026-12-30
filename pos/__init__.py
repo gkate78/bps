@@ -5,7 +5,7 @@ job orders, and the combined end-of-day count with bills. Plugged into BPS from 
     register_pos(app)            # routes under /pos, static files under /pos/static
     await pos.database.init_db() # in the lifespan, after BPS's init_db()
 
-Turned on with POS_ENABLED=1 (set by scripts/run_local.sh), so the online deployment stays bills-only.
+Turned on with POS_ENABLED=1 (set by scripts/run_local.sh, and in the online demo's environment).
 """
 import os
 from pathlib import Path
@@ -41,6 +41,12 @@ def pos_enabled() -> bool:
     return os.getenv("POS_ENABLED", "").strip().lower() in ("1", "true", "yes")
 
 
+def taxes_enabled() -> bool:
+    """The owner's Taxes page (BPS-342) exists only where TAXES_PAGE=1: run_local.sh sets it on the shop computer, so
+    the online demo has no Taxes page at all (BPS-347)."""
+    return os.getenv("TAXES_PAGE", "").strip().lower() in ("1", "true", "yes")
+
+
 def register_pos(app: FastAPI) -> None:
     from app.routes.auth_routes import templates as bps_auth_templates
     from app.routes import bill_routes
@@ -59,7 +65,8 @@ def register_pos(app: FastAPI) -> None:
     app.include_router(stock_router)
     app.include_router(rejects_router)
     app.include_router(tarp_router)
-    app.include_router(tax_router)
+    if taxes_enabled():
+        app.include_router(tax_router)
 
     # BPS pages show the Bills / Shop switch when the register is on.
     for bps_templates in (bps_auth_templates, bps_bill_templates):

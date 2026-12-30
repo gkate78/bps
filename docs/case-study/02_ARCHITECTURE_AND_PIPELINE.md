@@ -2,7 +2,7 @@
 
 ## Big picture
 
-BPS is one FastAPI app with one SQLite database. The shop computer runs it, and every computer at the counter opens it in a browser. The register (`pos/`) is a package inside the same app that shares its sign-in, database and End of day. It is switched on by `POS_ENABLED=1`, which `run_local.sh` sets on the shop computer. The online demo runs with the register off.
+BPS is one FastAPI app with one SQLite database. The shop computer runs it, and every computer at the counter opens it in a browser. The register (`pos/`) is a package inside the same app that shares its sign-in, database and End of day. It is switched on by `POS_ENABLED=1`, which `run_local.sh` sets on the shop computer. The online demo runs with the register on too, with demo data; the owner's Taxes page is only where `TAXES_PAGE=1` is set, which `run_local.sh` does and the online demo doesn't.
 
 ```mermaid
 flowchart LR

@@ -64,9 +64,18 @@ def set_owner(owner_id: Optional[int], tax_page: bool) -> None:
     _tax_page = bool(tax_page)
 
 
+def taxes_enabled() -> bool:
+    """Whether this server has the Taxes page at all (TAXES_PAGE=1, the shop computer only; BPS-347)."""
+    from pos import taxes_enabled as enabled
+
+    return enabled()
+
+
 def taxes_link(user) -> bool:
-    """The header shows Taxes only to the owner, and only once they've turned the page on (BPS-342)."""
-    return bool(user and _tax_page and _owner_id is not None and getattr(user, "id", None) == _owner_id)
+    """The header shows Taxes only to the owner, and only once they've turned the page on (BPS-342), on a server that
+    has it (BPS-347)."""
+    return bool(user and _tax_page and _owner_id is not None and getattr(user, "id", None) == _owner_id
+                and taxes_enabled())
 
 
 def set_branding(profile) -> None:
@@ -239,5 +248,6 @@ def install(templates) -> None:
     templates.env.globals["brand_color"] = brand_color
     templates.env.globals["brand_has_custom_color"] = has_custom_color
     templates.env.globals["taxes_link"] = taxes_link
+    templates.env.globals["taxes_enabled"] = taxes_enabled
     templates.env.globals.setdefault("has_right", has_right)
     templates.env.globals.setdefault("pos_enabled", False)

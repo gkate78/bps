@@ -62,7 +62,7 @@ app.mount("/static", StaticFiles(directory="app/static"), name="static")
 app.include_router(auth_router)
 app.include_router(bills_router)
 app.include_router(branding_router)
-# Shop register (pos/): on for the shop computer (run_local.sh sets POS_ENABLED=1), off online.
+# Shop register (pos/): on where POS_ENABLED=1 (run_local.sh on the shop computer, and the online demo).
 if pos_enabled():
     register_pos(app)
 

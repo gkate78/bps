@@ -37,6 +37,8 @@ set +a
 export DATABASE_DIR="$DATA_DIR"
 # Shop register (/pos) runs on the shop computer; set POS_ENABLED=0 in $DATA_DIR/.env to turn it off.
 export POS_ENABLED="${POS_ENABLED:-1}"
+# The owner's Taxes page (BPS-342) is only on the shop computer, never on the online demo (BPS-347).
+export TAXES_PAGE="${TAXES_PAGE:-1}"
 
 BACKUP_OUT="$("$PYTHON" scripts/backup_db.py --db "$DATA_DIR/bills_admin.db" --keep "${BPS_BACKUP_KEEP:-30}")"
 echo "$BACKUP_OUT"

@@ -120,3 +120,26 @@ def test_year_choices_and_quarter_figures_from_sales(shop):
     # The boxes were left unticked: no employees or expanded withholding in 2027; December 2026's still follows 2026.
     assert "Compensation withholding for January 2027" not in page and "Compensation withholding for December 2026" in page
     assert "Choose graduated" in client.post("/pos/taxes/year", data={"year": "2027", "income_option": "x"}).text
+
+
+def test_no_taxes_page_without_taxes_page_setting(shop, monkeypatch):
+    """The online demo doesn't set TAXES_PAGE: no Taxes addresses, no switch in Settings, no menu entry (BPS-347)."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app import branding
+    from pos import register_pos
+
+    monkeypatch.setenv("TAXES_PAGE", "0")
+    app = FastAPI()
+    register_pos(app)
+    bare = TestClient(app)
+    assert bare.get("/pos/static/css/pos.css").status_code == 200  # the register is there
+    assert bare.get("/pos/taxes", follow_redirects=False).status_code == 404  # not there at all
+    assert bare.get("/pos/taxes/due", follow_redirects=False).status_code == 404
+
+    shop.client.post("/pos/taxes/switch", data={"on": "1"})  # turned on while the page was there
+    assert branding.taxes_link(type("U", (), {"id": branding._owner_id})()) is False
+    page = shop.client.get("/admin/settings").text
+    assert 'id="taxes"' not in page and "/admin/settings#taxes" not in page
+    assert 'href="/pos/taxes"' not in shop.client.get("/pos").text

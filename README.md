@@ -44,7 +44,7 @@ pip install --require-hashes -r requirements.txt
 SESSION_SECRET=$(python3 -c 'import secrets; print(secrets.token_hex(32))') POS_ENABLED=1 uvicorn main:app --reload --port 8001
 ```
 
-Open locally: `http://localhost:8001/auth/signin`. `POS_ENABLED=1` turns on the shop register (`/pos`); leave it out to test the bills-only version that runs online. This uses the throwaway `bills_admin.db` in the project folder (test data only, never your real data). Port 8000 is left for everyday use (`run_local.sh`, below), so both can run at once. Use `localhost` for testing and `127.0.0.1` for everyday use: the browser keeps their sign-ins apart (on the same host, signing in on one port signs you out of the other).
+Open locally: `http://localhost:8001/auth/signin`. `POS_ENABLED=1` turns on the shop register (`/pos`); leave it out to test the bills-only version. `TAXES_PAGE=1` adds the owner's Taxes page (the shop computer only; the online demo leaves it out). This uses the throwaway `bills_admin.db` in the project folder (test data only, never your real data). Port 8000 is left for everyday use (`run_local.sh`, below), so both can run at once. Use `localhost` for testing and `127.0.0.1` for everyday use: the browser keeps their sign-ins apart (on the same host, signing in on one port signs you out of the other).
 
 ### Everyday local use (Linux/WSL)
 Keep real data separate from development so code changes and test imports never touch it:
