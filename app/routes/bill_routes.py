@@ -318,6 +318,7 @@ def _serialize_visible_fields(selected: list[str]) -> str:
 
 
 MAX_RECEIPT_COPIES = 3
+MAX_BILL_CHARGE_EXTRA = 100  # pesos; more is surely a typo (BPS-343)
 
 
 def receipt_copies(profile: Optional[BusinessProfile]) -> int:
@@ -399,7 +400,8 @@ async def admin_records_page(
         "records.html",
         {
             "billers": billers,
-            "biller_charges": await get_biller_charges(db),
+            "biller_charges": (charges := await get_biller_charges(db)),
+            "bill_charge_extra": charges.extra_rule(),
             "biller_late_charges": await get_biller_late_charges(db),
             "biller_account_digits": await get_biller_account_digits(db),
             "payment_channels": await list_payment_channels(db),
@@ -906,6 +908,8 @@ async def admin_settings_page(
             "needs_biller_setup": needs_biller_setup,
             # The Taxes page switch is shown to the owner only (BPS-342).
             "is_owner": await is_business_owner(db, current_user.id),
+            # Bill charge increase (BPS-343): {"amount", "from"} or None, from the shop's profile.
+            "bill_charge_extra": (await get_biller_charges(db)).extra_rule(),
         },
     )
 
@@ -990,6 +994,52 @@ async def update_business_settings(
     set_shop_name(profile.business_name)  # the header shows it on every page
     set_owner(profile.admin_user_id, profile.tax_page)  # a new profile makes this admin the owner (BPS-342)
     return RedirectResponse(url="/admin/settings?success=Business+details+saved", status_code=303)
+
+
+@router.post("/admin/settings/bill-charge-extra", include_in_schema=False)
+async def update_bill_charge_extra(
+    amount: str = Form(""),
+    starts_on: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+    current_user: UserAccount = Depends(require_owner_or_admin),
+):
+    """The extra service charge on every bill from a date (BPS-343). 0 turns it off; bills already saved keep theirs."""
+    back = "/admin/settings"
+    try:
+        extra = round(float(amount or 0), 2)
+    except ValueError:
+        extra = -1
+    if not 0 <= extra <= MAX_BILL_CHARGE_EXTRA:
+        return RedirectResponse(url=f"{back}?error=Extra+charge+must+be+0+to+{MAX_BILL_CHARGE_EXTRA:g}+pesos#bill-charge", status_code=303)
+    start = None
+    if extra > 0:
+        try:
+            start = date.fromisoformat((starts_on or "").strip())
+        except ValueError:
+            return RedirectResponse(url=f"{back}?error=Pick+the+day+the+extra+charge+starts#bill-charge", status_code=303)
+    # The shop's one profile (the same one the charge is read from), whichever admin saves it.
+    profile = (await db.execute(select(BusinessProfile).order_by(BusinessProfile.id).limit(1))).scalar_one_or_none()
+    if profile is None:
+        return RedirectResponse(url=f"{back}?error=Save+the+Business+Profile+first#bill-charge", status_code=303)
+    before = (profile.bill_charge_extra, profile.bill_charge_extra_from)
+    profile.bill_charge_extra = extra
+    profile.bill_charge_extra_from = start
+    profile.updated_at = clock.now()
+    db.add(profile)
+    await db.commit()
+    await _log_record_audit(
+        db,
+        action="bill_charge_extra",
+        status="success",
+        current_user=current_user,
+        channel="settings",
+        detail=f"extra={before[0]} from {before[1]} -> extra={extra} from {start}",
+    )
+    if extra > 0:
+        msg = f"Every bill dated {start:%b %d, %Y} or later gets {extra:,.2f} pesos more service charge"
+    else:
+        msg = "No extra charge on bills"
+    return RedirectResponse(url=f"{back}?success={quote_plus(msg)}#bill-charge", status_code=303)
 
 
 @router.post("/admin/settings/encoders", include_in_schema=False)
@@ -1612,7 +1662,8 @@ async def entry_form_page(
         "entry_form.html",
         {
             "billers": billers,
-            "biller_charges": await get_biller_charges(db),
+            "biller_charges": (charges := await get_biller_charges(db)),
+            "bill_charge_extra": charges.extra_rule(),
             "biller_late_charges": await get_biller_late_charges(db),
             "biller_account_digits": await get_biller_account_digits(db),
             "biller_account_formats": await get_biller_account_formats(db),
@@ -1790,7 +1841,8 @@ async def list_biller_charges(
     db: AsyncSession = Depends(get_db),
     _: UserAccount = Depends(require_data_entry_access),
 ):
-    return {"biller_charges": await get_biller_charges(db)}
+    charges = await get_biller_charges(db)
+    return {"biller_charges": charges, "bill_charge_extra": charges.extra_rule()}
 
 
 @router.get("/api/customers/lookup")

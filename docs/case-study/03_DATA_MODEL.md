@@ -151,7 +151,7 @@ The code enforces the rest. A bill finds its biller rule by name and its channel
 | `payment_channel_entries` | A replenishment or correction of a channel's balance | `kind` is `replenish` or `adjust` |
 | `customer_accounts` | A customer's account with a biller | Unique `account`; latest name and phone, never overwritten by blanks or older rows; `user_id` set when a customer with that phone signs in ([DEC-031](../DECISIONS.md#admin-reports-and-insights)) |
 | `user_accounts` | A person who signs in | Unique 11-digit `phone`; `pin_hash` + `pin_salt`; `role` (`admin`, `encoder`, `customer`); failed attempts and `locked_until` for the lockout; `register_rights` (load, cash_in, cash_out, bills, eod) for encoders ([DEC-099](../DECISIONS.md#stock-and-costs)); `button_labels` |
-| `business_profiles` | The shop's profile | Name, address, receipt options, `receipt_copies` (1–3), `brand_color`, `logo_data`; `admin_user_id` is the owner; `tax_page` and `tax_tracking_from` for the owner's Taxes page ([DEC-127](../DECISIONS.md#stock-and-costs)) |
+| `business_profiles` | The shop's profile | Name, address, receipt options, `receipt_copies` (1–3), `brand_color`, `logo_data`; `admin_user_id` is the owner; `tax_page` and `tax_tracking_from` for the owner's Taxes page ([DEC-127](../DECISIONS.md#stock-and-costs)); `bill_charge_extra_cents` and `bill_charge_extra_from`, an extra charge on every bill from a date ([DEC-128](../DECISIONS.md#stock-and-costs)) |
 | `record_audit_logs` | One change to a bill | Who (`user_id`, `actor_name`, `actor_role`), `action`, `channel`, `status`, `detail` |
 | `auth_event_logs` | One sign-in event | Sign-ins, failures, lockouts, OTP and PIN resets |
 
@@ -217,5 +217,6 @@ Example with made-up numbers: a customer pays a ₱1,000 bill with a ₱15 servi
 | 0011 | Service icons and what the register's buttons show |
 | 0012 | Payment logos and service pictures in one table |
 | 0013 | The owner's Taxes page: its switch on the business profile and three tables ([DEC-127](../DECISIONS.md#stock-and-costs)) |
+| 0014 | An extra service charge on every bill from a set date, on the business profile ([DEC-128](../DECISIONS.md#stock-and-costs)) |
 
 To add one, see the README's [Database changes](../../README.md#database-changes-alembic).

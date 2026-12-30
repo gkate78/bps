@@ -78,7 +78,7 @@ function isOverdue(dueDateValue) {
     return dueDateValue < shopToday();
 }
 
-function computeCharge(biller, billAmount) {
+function computeCharge(biller, billAmount, txnDate) {
     const amount = round2(billAmount);
     if (amount <= 0) {
         return 0;
@@ -89,11 +89,22 @@ function computeCharge(biller, billAmount) {
         return 0;
     }
 
+    // The shop's extra charge on every bill from its start date (Settings, BPS-343), on top of either rule.
+    const extra = chargeExtraOn(txnDate);
     if (amount <= 3300) {
-        return round2(Math.max(Number(predefined), 15));
+        return round2(Math.max(Number(predefined), 15) + extra);
     }
 
-    return round2(Math.ceil((amount - 3300) / 1000) * 10 + 15);
+    return round2(Math.ceil((amount - 3300) / 1000) * 10 + 15 + extra);
+}
+
+function chargeExtraOn(txnDate) {
+    const rule = window.BILL_CHARGE_EXTRA;
+    if (!rule || !rule.from || !(Number(rule.amount) > 0)) {
+        return 0;
+    }
+    const day = String(txnDate || shopToday()).slice(0, 10);
+    return day >= rule.from ? Number(rule.amount) : 0;
 }
 
 // Late charge rule per biller: [fixed pesos, percent of the bill] (e.g. [0, 10] for a water district).

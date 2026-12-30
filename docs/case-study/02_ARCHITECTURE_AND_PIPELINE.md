@@ -71,7 +71,7 @@ app/
     card_reconcile_controller.py, channel_balance_controller.py, smwd_controller.py
   routes/                   # auth_routes.py (sign-in, OTP, PIN), bill_routes.py, branding_routes.py
   services/                 # OTP and customer messages (local stubs by default)
-  migrations/versions/      # Alembic revisions 0001-0012
+  migrations/versions/      # Alembic revisions 0001-0014
   clock.py                  # The only place the time is read (shop time)
   money.py, payouts.py      # Centavos; what left the drawer when a bill was paid out
   rights.py                 # What each encoder may do at the register

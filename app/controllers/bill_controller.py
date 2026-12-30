@@ -166,16 +166,49 @@ def _normalized_biller_key(value: str) -> str:
     return str(value or "").strip().upper()
 
 
-async def _get_biller_rule_maps(db: AsyncSession) -> tuple[dict[str, float], dict[str, tuple[float, float]]]:
+class ChargeMap(dict):
+    """Biller → service charge in pesos, plus the shop's extra charge on every bill from a date (BPS-343)."""
+
+    def __init__(self, *args, extra: float = 0.0, extra_from: Optional[date] = None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.extra = round(float(extra or 0), 2)
+        self.extra_from = extra_from
+
+    def extra_on(self, txn_date: Optional[date]) -> float:
+        """The extra charge for a bill dated txn_date (today when not given): 0 before the start date."""
+        if self.extra <= 0 or self.extra_from is None:
+            return 0.0
+        day = txn_date or clock.today()
+        if isinstance(day, str):
+            day = date.fromisoformat(day[:10])
+        elif isinstance(day, datetime):
+            day = day.date()
+        return self.extra if day >= self.extra_from else 0.0
+
+    def extra_rule(self) -> Optional[dict]:
+        """{"amount": pesos, "from": "YYYY-MM-DD"} for the pages' scripts, or None when there's none."""
+        if self.extra <= 0 or self.extra_from is None:
+            return None
+        return {"amount": self.extra, "from": self.extra_from.isoformat()}
+
+
+async def _get_biller_rule_maps(db: AsyncSession) -> tuple["ChargeMap", dict[str, tuple[float, float]]]:
     """Service charge, and late charge as (fixed pesos, percent of the bill), for each active biller."""
+    from app.models import BusinessProfile
+
     result = await db.execute(select(BillerRule).where(BillerRule.is_active == True))  # noqa: E712
     rules = result.scalars().all()
+    profile = (await db.execute(select(BusinessProfile).order_by(BusinessProfile.id).limit(1))).scalar_one_or_none()
 
-    charge_map = {
-        str(item.biller or "").strip().upper(): round(float(item.service_charge or 0), 2)
-        for item in rules
-        if str(item.biller or "").strip()
-    }
+    charge_map = ChargeMap(
+        {
+            str(item.biller or "").strip().upper(): round(float(item.service_charge or 0), 2)
+            for item in rules
+            if str(item.biller or "").strip()
+        },
+        extra=profile.bill_charge_extra if profile else 0,
+        extra_from=profile.bill_charge_extra_from if profile else None,
+    )
     late_map = {
         str(item.biller or "").strip().upper(): (round(float(item.late_charge or 0), 2), float(item.late_charge_rate or 0))
         for item in rules
@@ -345,7 +378,9 @@ async def has_active_biller_rule(db: AsyncSession, biller: str) -> bool:
     return result.scalar_one_or_none() is not None
 
 
-def _compute_charge(biller: str, bill_amount: float, charge_map: dict[str, float]) -> float:
+def _compute_charge(
+    biller: str, bill_amount: float, charge_map: dict[str, float], txn_date: Optional[date] = None
+) -> float:
     if not biller or bill_amount <= 0:
         return 0.0
 
@@ -353,11 +388,13 @@ def _compute_charge(biller: str, bill_amount: float, charge_map: dict[str, float
     if predefined_charge is None:
         return 0.0
 
+    # The shop's extra charge on every bill from its start date (BPS-343), on top of either rule below.
+    extra = charge_map.extra_on(txn_date) if isinstance(charge_map, ChargeMap) else 0.0
     if bill_amount <= 3300:
-        return round(max(predefined_charge, 15.0), 2)
+        return round(max(predefined_charge, 15.0) + extra, 2)
 
     computed = math.ceil((bill_amount - 3300) / 1000) * 10 + 15
-    return round(float(computed), 2)
+    return round(float(computed) + extra, 2)
 
 
 def late_charge_for(rule: tuple[float, float], bill_amt: float) -> float:
@@ -409,7 +446,7 @@ def _apply_computations(payload: dict, charge_map: dict[str, float], late_map: d
     # The owner's own bill (personal): no service charge and no late charge.
     if payload.get("personal"):
         late_charge = 0.0
-    charge = 0.0 if payload.get("personal") else _compute_charge(biller, bill_amt, charge_map)
+    charge = 0.0 if payload.get("personal") else _compute_charge(biller, bill_amt, charge_map, txn_date)
     total = round(bill_amt + late_charge + charge, 2)
     if payload.get("personal") == "shop":
         cash = 0.0  # paid from shop funds: nothing received

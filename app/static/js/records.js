@@ -219,7 +219,7 @@ function normalizedBillerKey(value) {
     return String(value || "").trim().toUpperCase();
 }
 
-function computeCharge(biller, billAmount) {
+function computeCharge(biller, billAmount, txnDate) {
     const amount = round2(billAmount);
     if (amount <= 0) {
         return 0;
@@ -230,11 +230,22 @@ function computeCharge(biller, billAmount) {
         return 0;
     }
 
+    // The shop's extra charge on every bill from its start date (Settings, BPS-343), on top of either rule.
+    const extra = chargeExtraOn(txnDate);
     if (amount <= 3300) {
-        return round2(Math.max(Number(predefined), 15));
+        return round2(Math.max(Number(predefined), 15) + extra);
     }
 
-    return round2(Math.ceil((amount - 3300) / 1000) * 10 + 15);
+    return round2(Math.ceil((amount - 3300) / 1000) * 10 + 15 + extra);
+}
+
+function chargeExtraOn(txnDate) {
+    const rule = window.BILL_CHARGE_EXTRA;
+    if (!rule || !rule.from || !(Number(rule.amount) > 0)) {
+        return 0;
+    }
+    const day = String(txnDate || shopToday()).slice(0, 10);
+    return day >= rule.from ? Number(rule.amount) : 0;
 }
 
 // Editing a saved bill: its charges were set at entry, so they're kept (and can be typed), not computed
@@ -257,7 +268,7 @@ function recomputeFinancials() {
     const billAmt = round2(dom.billAmt.value);
     const owner = isOwnerBill();
     const lateCharge = owner ? 0 : round2(dom.lateCharge.value);
-    const charge = owner ? 0 : isEditing() ? round2(dom.charge.value) : computeCharge(dom.biller.value, billAmt);
+    const charge = owner ? 0 : isEditing() ? round2(dom.charge.value) : computeCharge(dom.biller.value, billAmt, dom.txnDate.value);
     const total = round2(billAmt + lateCharge + charge);
     const cash = round2(dom.cash.value);
     const change = round2(cash - cashExpected(total, cash, dom.paymentMethod?.value));
@@ -1362,7 +1373,7 @@ if (dom.ownerBill) {
         recomputeFinancials();
     });
 }
-[dom.biller, dom.billAmt, dom.lateCharge, dom.charge, dom.cash].filter(Boolean).forEach((el) => {
+[dom.biller, dom.billAmt, dom.lateCharge, dom.charge, dom.cash, dom.txnDate].filter(Boolean).forEach((el) => {
     el.addEventListener("input", recomputeFinancials);
     el.addEventListener("change", recomputeFinancials);
 });

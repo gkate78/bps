@@ -4,6 +4,7 @@ from typing import Optional
 from sqlalchemy import Column, LargeBinary
 from sqlmodel import Field, SQLModel
 from app import clock
+from app.money import money_column
 
 
 class BusinessProfile(SQLModel, table=True):
@@ -40,6 +41,10 @@ class BusinessProfile(SQLModel, table=True):
     # tax_tracking_from: the day it was first turned on; deadlines before it aren't shown as overdue.
     tax_page: bool = Field(default=False, nullable=False)
     tax_tracking_from: Optional[date] = Field(default=None)
+    # An extra service charge on every bill dated on or after bill_charge_extra_from (Settings → Bill charge increase,
+    # BPS-343). Added on top of the biller's charge and the bigger-bill steps; 0 or no date: none.
+    bill_charge_extra: float = Field(default=0, sa_column=money_column("bill_charge_extra"))
+    bill_charge_extra_from: Optional[date] = Field(default=None)
 
     created_at: datetime = Field(default_factory=clock.now, nullable=False)
     updated_at: datetime = Field(default_factory=clock.now, nullable=False)

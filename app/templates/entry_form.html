@@ -169,6 +169,8 @@
 {% block scripts %}
 <script>
 window.BILLER_CHARGES = {{ biller_charges | tojson }};
+{# BPS-343: the extra charge on every bill from a date; guarded so an older running server still renders. #}
+window.BILL_CHARGE_EXTRA = {{ (bill_charge_extra if bill_charge_extra is defined else none) | tojson }};
 window.BILLER_LATE_CHARGES = {{ biller_late_charges | tojson }};
 window.BILLER_ACCOUNT_DIGITS = {{ biller_account_digits | tojson }};
 window.BILLER_ACCOUNT_FORMATS = {{ biller_account_formats | tojson }};
